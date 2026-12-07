@@ -90,6 +90,10 @@ fun EcranGestion() {
     var zone by remember { mutableStateOf("") }
     var nbDaaf by remember { mutableStateOf("1") }
     var nbExt by remember { mutableStateOf("1") }
+    var dateRev by remember { mutableStateOf(aujourdhui()) }
+    var zoneRev by remember { mutableStateOf("") }
+    var comRev by remember { mutableStateOf("") }
+    var confirmeRev by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
         App.essayer { Api.appel("reglages") }?.getJSONObject("valeurs")?.let { o -> o.keys().forEach { k -> v[k] = o.texte(k) } }
         App.essayer { Api.appel("agents") }?.let { agents = it.getJSONArray("agents").objets() }
@@ -108,6 +112,34 @@ fun EcranGestion() {
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Envoyer le tableau"))
                     }
                 }) { Text("Exporter et envoyer (Excel)") }
+            }
+
+            Titre("Vérification de tous les extincteurs")
+            Carte {
+                Discret("Après le passage de la société de maintenance : la nouvelle date réglementaire est enregistrée pour tous les extincteurs (ou ceux d'une zone). Prochaine vérification 1 an après.")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChampDate("Date de vérification", dateRev, Modifier.weight(1f)) { dateRev = it }
+                    OutlinedTextField(zoneRev, { zoneRev = it.take(40) }, label = { Text("Zone (vide = toutes)") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(comRev, { comRev = it.take(200) }, label = { Text("Société, n° de rapport…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(enabled = dateRev.isNotEmpty(), onClick = {
+                    portee.launch {
+                        App.essayer { Api.appel("revision_globale", JSONObject().put("date", dateRev).put("zone", zoneRev.trim()).put("apercu", true)) }
+                            ?.let { confirmeRev = it.optInt("nombre") }
+                    }
+                }) { Text("Appliquer à tous les extincteurs") }
+            }
+            confirmeRev?.let { n ->
+                AlertDialog(onDismissRequest = { confirmeRev = null }, title = { Text("Confirmer") },
+                    text = { Text("Mettre la date réglementaire du ${dateFr(dateRev)} sur $n extincteur${if (n > 1) "s" else ""}" + (if (zoneRev.isNotBlank()) " de la zone ${zoneRev.trim()}" else "") + " ?") },
+                    confirmButton = { Button(enabled = n > 0, onClick = {
+                        confirmeRev = null
+                        portee.launch {
+                            App.essayer { Api.appel("revision_globale", JSONObject().put("date", dateRev).put("zone", zoneRev.trim()).put("commentaire", comRev)) }
+                                ?.let { App.message = it.texte("message") }
+                        }
+                    }) { Text("Confirmer") } },
+                    dismissButton = { TextButton(onClick = { confirmeRev = null }) { Text("Annuler") } })
             }
 
             Titre("Ajouter un cottage")
