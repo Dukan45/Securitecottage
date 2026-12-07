@@ -142,8 +142,7 @@ fun EcranCottage(id: Int) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pastille(fiche.texte("etat"))
-                Discret(listOfNotNull(fiche.texte("zone").takeIf { it.isNotEmpty() }?.let { "Zone $it" }, if (fiche.optBoolean("proprietaire")) "Propriétaire" else null,
-                    fiche.texte("note").takeIf { it.isNotEmpty() }).joinToString(" · "))
+                Discret(listOfNotNull(fiche.texte("zone").takeIf { it.isNotEmpty() }?.let { "Zone $it" },                     fiche.texte("note").takeIf { it.isNotEmpty() }).joinToString(" · "))
             }
             // bandeau du tag NFC
             if (!App.lecture) {
@@ -262,8 +261,9 @@ fun EcranCottage(id: Int) {
             }
             if (App.admin) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { dialogue = "ajout" to null }) { Text("Ajouter un appareil") }
-                OutlinedButton(onClick = { dialogue = "cottage" to null }) { Text("Zone, propriétaire…") }
+                OutlinedButton(onClick = { dialogue = "cottage" to null }) { Text("Zone, note, extincteur") }
                 if (fiche.optBoolean("tag")) TextButton(onClick = { dialogue = "retirer_tag" to null }) { Text("Retirer le tag", color = Rouge) }
+                TextButton(onClick = { dialogue = "retirer_cottage" to null }) { Text("Retirer ce cottage", color = Rouge) }
             }
 
             // ------------------------------------------------ historique récent

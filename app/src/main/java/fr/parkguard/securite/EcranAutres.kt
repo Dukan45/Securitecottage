@@ -221,14 +221,14 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                 "revision" -> put("date", aujourdhui())
                 "modif" -> a?.let { x -> listOf("emplacement", "code", "modele", "date_pose", "date_fin", "date_revision").forEach { put(it, x.texte(it)) } }
                 "ajout" -> { put("type", "daaf"); put("modele", modeles.firstOrNull() ?: "") }
-                "cottage" -> fiche?.let { put("zone", it.texte("zone")); put("note", it.texte("note")); put("extincteur", it.texte("extincteur")); put("proprietaire", if (it.optBoolean("proprietaire")) "1" else "0") }
+                "cottage" -> fiche?.let { put("zone", it.texte("zone")); put("note", it.texte("note")); put("extincteur", it.texte("extincteur")) }
             }
         }
     }
     val titres = mapOf("remplacement" to (if (estDaaf) "DAAF changé" else "Extincteur changé"), "revision" to "Nouvelle date réglementaire", "modif" to "Corriger les informations",
-        "retrait" to "Retirer cet appareil ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?")
+        "retrait" to "Retirer cet appareil ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?", "retirer_cottage" to "Retirer ce cottage ?")
     val action = mapOf("remplacement" to "remplacement", "revision" to "revision", "modif" to "appareil_modif", "retrait" to "appareil_retrait",
-        "ajout" to "appareil_ajout", "cottage" to "cottage_modif", "retirer_tag" to "retirer_tag")[type]!!
+        "ajout" to "appareil_ajout", "cottage" to "cottage_modif", "retirer_tag" to "retirer_tag", "retirer_cottage" to "cottage_retrait")[type]!!
     @Composable fun texte(cle: String, lib: String) = OutlinedTextField(champs[cle] ?: "", { champs[cle] = it.take(60) }, label = { Text(lib) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     @Composable fun date(cle: String, lib: String) = ChampDate(lib, champs[cle] ?: "", Modifier.fillMaxWidth()) { champs[cle] = it }
     @Composable fun modele() {
@@ -252,11 +252,11 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                         texte("emplacement", "Emplacement")
                         if (champs["type"] == "daaf") { modele(); date("date_fin", "Péremption") } else { texte("code", "Code-barres"); date("date_revision", "Date réglementaire") } }
                     "cottage" -> { texte("zone", "Zone"); texte("note", "Note")
-                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(champs["proprietaire"] == "1", { champs["proprietaire"] = if (it) "1" else "0" }); Text("Cottage propriétaire") }
                         Text("Extincteur :")
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("" to "Selon appareils", "non" to "Aucun", "na" to "NA").forEach { (k, l) ->
                             FilterChip(selected = (champs["extincteur"] ?: "") == k, onClick = { champs["extincteur"] = k }, label = { Text(l) }) } } }
                     "retirer_tag" -> Text("Le contrôle ne demandera plus de scan pour ce cottage, jusqu'à ce qu'un nouveau tag soit associé.")
+                    "retirer_cottage" -> Text("Il disparaît de la liste (par exemple un cottage propriétaire, que l'on ne contrôle pas). Son historique est conservé ; on peut le rajouter plus tard avec le même numéro.")
                 }
             }
         },
@@ -265,9 +265,8 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                 val o = JSONObject().put("id", cottage)
                 a?.let { o.put("appareil", it.getInt("id")) }
                 champs.forEach { (k, x) -> o.put(k, x) }
-                if (type == "cottage") o.put("proprietaire", champs["proprietaire"] == "1")
-                portee.launch { App.essayer { Api.appel(action, o) }?.let { fini(it.texte("message").ifEmpty { "Enregistré." }) } }
-            }) { Text(if (type == "retrait" || type == "retirer_tag") "Retirer" else "Enregistrer") }
+                portee.launch { App.essayer { Api.appel(action, o) }?.let { fini(it.texte("message").ifEmpty { "Enregistré." }); if (type == "retirer_cottage") App.retour() } }
+            }) { Text(if (type.startsWith("retir")) "Retirer" else "Enregistrer") }
         },
         dismissButton = { TextButton(onClick = { fini(null) }) { Text("Annuler") } })
 }
