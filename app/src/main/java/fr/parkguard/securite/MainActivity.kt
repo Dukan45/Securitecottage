@@ -31,6 +31,7 @@ sealed class Ecran {
     data class Cottage(val id: Int) : Ecran()
     data class Historique(val cottage: String = "") : Ecran()
     object Gestion : Ecran()
+    object Pointeaux : Ecran()
 }
 
 /** État global : pile d'écrans, utilisateur connecté, message à afficher. */
@@ -148,6 +149,7 @@ fun Racine(nfcDispo: Boolean, nfcActif: () -> Boolean) {
             is Ecran.Cottage -> EcranCottage(e.id)
             is Ecran.Historique -> EcranHistorique(e.cottage)
             Ecran.Gestion -> EcranGestion()
+            Ecran.Pointeaux -> EcranPointeaux(nfcDispo)
         }
     }
 }

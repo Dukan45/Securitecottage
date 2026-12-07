@@ -80,6 +80,7 @@ fun EcranTableau(nfcDispo: Boolean) {
                 TextButton(onClick = { menu = true }) { Text("☰", color = Color.White, fontSize = 20.sp) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Historique") }, onClick = { menu = false; App.aller(Ecran.Historique()) })
+                    if (!App.lecture) DropdownMenuItem(text = { Text("Encoder les pointeaux") }, onClick = { menu = false; App.aller(Ecran.Pointeaux) })
                     if (App.admin) DropdownMenuItem(text = { Text("Gestion (responsable)") }, onClick = { menu = false; App.aller(Ecran.Gestion) })
                     DropdownMenuItem(text = { Text("Se déconnecter (" + Api.nom + ")") }, onClick = {
                         menu = false
