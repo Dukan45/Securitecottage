@@ -69,7 +69,7 @@ fun EcranTableau(nfcDispo: Boolean) {
         Lecteurs.nfc.collect { uid ->
             val r = App.essayer { Api.appel("tag", JSONObject().put("uid", uid)) } ?: return@collect
             if (r.optBoolean("ok")) { act.bip(true); App.aller(Ecran.Cottage(r.getInt("id"))) }
-            else { act.bip(false); App.message = r.optString("erreur", "Tag non reconnu.") + " Ouvre le cottage puis « Associer un tag »." }
+            else { act.bip(false); App.message = r.optString("erreur", "Tag non reconnu.") + (if (App.admin) " Encode-le avec ☰ → Encoder les pointeaux." else " Préviens le gestionnaire.") }
         }
     }
 
@@ -80,7 +80,7 @@ fun EcranTableau(nfcDispo: Boolean) {
                 TextButton(onClick = { menu = true }) { Text("☰", color = Color.White, fontSize = 20.sp) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Historique") }, onClick = { menu = false; App.aller(Ecran.Historique()) })
-                    if (!App.lecture) DropdownMenuItem(text = { Text("Encoder les pointeaux") }, onClick = { menu = false; App.aller(Ecran.Pointeaux) })
+                    if (App.admin) DropdownMenuItem(text = { Text("Encoder les pointeaux") }, onClick = { menu = false; App.aller(Ecran.Pointeaux) })
                     if (App.admin) DropdownMenuItem(text = { Text("Gestion (responsable)") }, onClick = { menu = false; App.aller(Ecran.Gestion) })
                     DropdownMenuItem(text = { Text("Se déconnecter (" + Api.nom + ")") }, onClick = {
                         menu = false

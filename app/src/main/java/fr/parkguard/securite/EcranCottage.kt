@@ -95,7 +95,7 @@ fun EcranCottage(id: Int) {
                 else -> {
                     act.bip(false)
                     val fiche = f
-                    if (fiche != null && (!fiche.optBoolean("tag") || App.admin) && !App.lecture) proposeTag = uid
+                    if (fiche != null && App.admin) proposeTag = uid
                     else App.message = r.optString("erreur", "Tag non reconnu.")
                 }
             }
@@ -153,12 +153,12 @@ fun EcranCottage(id: Int) {
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         when {
                             lier -> { Text("Approche le tag à associer…", fontWeight = FontWeight.Bold) }
-                            !fiche.optBoolean("tag") -> { Text("Aucun tag NFC sur ce cottage", fontWeight = FontWeight.Bold); Discret("Contrôle possible sans scan. Pose un tag puis associe-le.") }
+                            !fiche.optBoolean("tag") -> { Text("Aucun tag NFC sur ce cottage", fontWeight = FontWeight.Bold); Discret(if (App.admin) "Contrôle possible sans scan. Pose un pointeau puis associe-le." else "Contrôle possible sans scan. Le gestionnaire doit encoder son pointeau.") }
                             present -> { Text("Tag du cottage scanné", fontWeight = FontWeight.Bold); Discret("Tu peux faire le contrôle.") }
                             else -> { Text("Scanne le tag NFC du cottage", fontWeight = FontWeight.Bold); Discret("Approche l'appareil du tag, à l'entrée du cottage.") }
                         }
                     }
-                    if (!fiche.optBoolean("tag") || App.admin) OutlinedButton(onClick = { lier = !lier }) { Text(if (lier) "Annuler" else if (fiche.optBoolean("tag")) "Changer" else "Associer") }
+                    if (App.admin) OutlinedButton(onClick = { lier = !lier }) { Text(if (lier) "Annuler" else if (fiche.optBoolean("tag")) "Changer" else "Associer") }
                 }
             }
 

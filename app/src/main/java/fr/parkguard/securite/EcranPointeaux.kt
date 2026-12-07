@@ -77,7 +77,6 @@ fun EcranPointeaux(nfcDispo: Boolean) {
         Lecteurs.nfc.collect { uid ->
             val c = courant
             if (c == null || envoi) { act.bip(false); App.message = "Choisis d'abord le cottage à encoder."; return@collect }
-            if (c.tag && !App.admin) { act.bip(false); App.message = "Le cottage ${c.numero} a déjà un pointeau : seul un responsable peut le changer."; return@collect }
             envoi = true
             val r = App.essayer { Api.appel("lier_tag", JSONObject().put("id", c.id).put("uid", uid)) }
             envoi = false
@@ -116,7 +115,7 @@ fun EcranPointeaux(nfcDispo: Boolean) {
                     Text(c.numero, fontWeight = FontWeight.Bold, fontSize = 40.sp)
                     if (c.zone.isNotEmpty()) Discret("Zone ${c.zone}")
                     Text(if (envoi) "Enregistrement…" else "📶  Approche le pointeau de ce cottage", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                    if (c.tag) Text(if (App.admin) "Il a déjà un pointeau : le nouveau le remplacera." else "Il a déjà un pointeau (seul un responsable peut le changer).", color = Ambre, fontSize = 13.sp)
+                    if (c.tag) Text("Il a déjà un pointeau : le nouveau le remplacera.", color = Ambre, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         OutlinedButton(onClick = { courant = suivant(c) ?: c }) { Text("Passer ce cottage") }
                     }
