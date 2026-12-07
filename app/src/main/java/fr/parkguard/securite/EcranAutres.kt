@@ -1,0 +1,241 @@
+package fr.parkguard.securite
+
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.File
+
+// ---------------------------------------------------------------- historique
+@Composable
+fun EcranHistorique(cottageInitial: String) {
+    var cottage by remember { mutableStateOf(cottageInitial) }
+    var du by remember { mutableStateOf("") }
+    var au by remember { mutableStateOf(aujourdhui()) }
+    var resultat by remember { mutableStateOf("") }
+    var liste by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var recharge by remember { mutableIntStateOf(0) }
+    LaunchedEffect(recharge) {
+        liste = null
+        val p = mutableMapOf("au" to au, "cottage" to cottage.trim(), "resultat" to resultat)
+        if (du.isNotEmpty()) p["du"] = du else if (cottage.isNotBlank()) p["du"] = "2000-01-01"
+        App.essayer { Api.appel("historique", params = p) }?.let { r -> liste = r.getJSONArray("evenements").objets(); if (du.isEmpty()) du = r.texte("du") }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Barre("Historique", retour = true)
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChampDate("Du", du, Modifier.weight(1f)) { du = it }
+                ChampDate("Au", au, Modifier.weight(1f)) { au = it }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(cottage, { cottage = it }, label = { Text("Cottage") }, singleLine = true, modifier = Modifier.width(120.dp))
+                FilterChip(selected = resultat == "hs", onClick = { resultat = if (resultat == "hs") "" else "hs" }, label = { Text("HS seulement") })
+                Button(onClick = { recharge++ }) { Text("Afficher") }
+            }
+        }
+        val l = liste
+        if (l == null) Chargement()
+        else if (l.isEmpty()) Discret("   Aucun événement sur cette période.")
+        else LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp)) { items(l) { LigneEvenement(it, avecCottage = true) } }
+    }
+}
+
+// ---------------------------------------------------------------- gestion (responsables)
+@Composable
+fun EcranGestion() {
+    val ctx = LocalContext.current
+    val portee = rememberCoroutineScope()
+    val v = remember { mutableStateMapOf<String, String>() }
+    var agents by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var numero by remember { mutableStateOf("") }
+    var zone by remember { mutableStateOf("") }
+    var nbDaaf by remember { mutableStateOf("1") }
+    var nbExt by remember { mutableStateOf("1") }
+    LaunchedEffect(Unit) {
+        App.essayer { Api.appel("reglages") }?.getJSONObject("valeurs")?.let { o -> o.keys().forEach { k -> v[k] = o.texte(k) } }
+        App.essayer { Api.appel("agents") }?.let { agents = it.getJSONArray("agents").objets() }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Barre("Gestion", retour = true)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
+            Titre("Export")
+            Carte {
+                Discret("Tableau des contrôles, une ligne par DAAF, avec les mêmes colonnes que le fichier Excel du site.")
+                Button(onClick = {
+                    portee.launch {
+                        val f = App.essayer { Api.telecharger("export", File(ctx.cacheDir, "exports"), "controles-daaf-cottages_" + aujourdhui() + ".csv") } ?: return@launch
+                        val uri = FileProvider.getUriForFile(ctx, "fr.parkguard.securite.fichiers", f)
+                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Envoyer le tableau"))
+                    }
+                }) { Text("Exporter et envoyer (Excel)") }
+            }
+
+            Titre("Ajouter un cottage")
+            Carte {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(numero, { numero = it.take(20) }, label = { Text("Numéro") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(zone, { zone = it.take(40) }, label = { Text("Zone") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(nbDaaf, { nbDaaf = it.filter(Char::isDigit).take(1) }, label = { Text("DAAF") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(nbExt, { nbExt = it.filter(Char::isDigit).take(1) }, label = { Text("Extincteurs") }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
+                Button(enabled = numero.isNotBlank(), onClick = {
+                    portee.launch {
+                        App.essayer { Api.appel("cottage_ajout", JSONObject().put("numero", numero.trim()).put("zone", zone.trim()).put("daaf", nbDaaf.toIntOrNull() ?: 1).put("extincteurs", nbExt.toIntOrNull() ?: 0)) }
+                            ?.let { App.message = it.texte("message"); numero = "" }
+                    }
+                }) { Text("Ajouter") }
+            }
+
+            Titre("Réglages")
+            Carte {
+                @Composable fun nombre(cle: String, lib: String) = OutlinedTextField(v[cle] ?: "", { v[cle] = it.filter(Char::isDigit).take(4) }, label = { Text(lib) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                @Composable fun interrupteur(cle: String, lib: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(lib, modifier = Modifier.weight(1f)); Switch(checked = v[cle] == "1", onCheckedChange = { v[cle] = if (it) "1" else "0" })
+                }
+                nombre("freq_daaf", "Contrôle des DAAF tous les … jours")
+                nombre("freq_ext", "Contrôle des extincteurs tous les … jours")
+                nombre("revision_ext", "Date réglementaire des extincteurs valable … mois")
+                nombre("avance", "Orange … jours avant le contrôle")
+                nombre("alerte_fin", "Prévenir … jours avant péremption / date réglementaire")
+                nombre("vie_daaf", "Durée de vie d'un DAAF (ans)")
+                interrupteur("exiger_tag", "Contrôle seulement après le scan du tag NFC")
+                nombre("presence_min", "Le tag scanné reste valable … minutes")
+                interrupteur("exiger_code", "Extincteur « bon état » seulement après scan du code-barres")
+                OutlinedTextField(v["modeles_daaf"] ?: "", { v["modeles_daaf"] = it }, label = { Text("Modèles de DAAF (un par ligne)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(v["alerte_mails"] ?: "", { v["alerte_mails"] = it }, label = { Text("Mails des alertes (un par ligne)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(v["alerte_sms"] ?: "", { v["alerte_sms"] = it }, label = { Text("Numéros pour les SMS (un par ligne)") }, modifier = Modifier.fillMaxWidth())
+                interrupteur("alerte_hs", "Alerte immédiate quand un appareil est HS")
+                interrupteur("resume_jour", "Résumé par mail chaque matin à 7 h")
+                OutlinedTextField(v["nom_site"] ?: "", { v["nom_site"] = it }, label = { Text("Nom du site") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = {
+                        portee.launch {
+                            val o = JSONObject(); v.forEach { (k, x) -> o.put(k, x) }
+                            App.essayer { Api.appel("reglages", JSONObject().put("valeurs", o)) }?.let { App.message = it.texte("message"); App.reglages = null }
+                        }
+                    }) { Text("Enregistrer") }
+                    OutlinedButton(onClick = { portee.launch { App.essayer { Api.appel("essai_alerte", JSONObject()) }?.let { App.message = it.texte("message") } } }) { Text("Essai des alertes") }
+                }
+            }
+
+            Titre("Agents")
+            Carte {
+                Discret("Comptes de ParkGuard (même nom, mot de passe et badge). Administrateur ParkGuard = responsable ici.")
+                agents.forEach { a ->
+                    Row { Text(a.texte("nom"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                          Discret(mapOf("admin" to "Responsable", "agent" to "Agent", "lecture" to "Lecture")[a.texte("role")] + " · " + a.optInt("controles") + " contrôles") }
+                }
+            }
+            Spacer(Modifier.height(30.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- fenêtres de la fiche cottage
+@Composable
+fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObject?, fini: (String?) -> Unit) {
+    val portee = rememberCoroutineScope()
+    val modeles = App.reglages?.optJSONArray("modeles")?.let { m -> (0 until m.length()).map { m.getString(it) } } ?: emptyList()
+    val vieDaaf = App.reglages?.optInt("vie_daaf", 10) ?: 10
+    val estDaaf = a?.texte("type") == "daaf"
+    val champs = remember {
+        mutableStateMapOf<String, String>().apply {
+            when (type) {
+                "remplacement" -> { put("date", aujourdhui()); put("modele", modeles.firstOrNull() ?: ""); put("date_revision", aujourdhui())
+                    val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.YEAR, vieDaaf); put("date_fin", "%04d-%02d-%02d".format(c.get(1), c.get(2) + 1, c.get(5))) }
+                "revision" -> put("date", aujourdhui())
+                "modif" -> a?.let { x -> listOf("emplacement", "code", "modele", "date_pose", "date_fin", "date_revision").forEach { put(it, x.texte(it)) } }
+                "ajout" -> { put("type", "daaf"); put("modele", modeles.firstOrNull() ?: "") }
+                "cottage" -> fiche?.let { put("zone", it.texte("zone")); put("note", it.texte("note")); put("extincteur", it.texte("extincteur")); put("proprietaire", if (it.optBoolean("proprietaire")) "1" else "0") }
+            }
+        }
+    }
+    val titres = mapOf("remplacement" to (if (estDaaf) "DAAF changé" else "Extincteur changé"), "revision" to "Nouvelle date réglementaire", "modif" to "Corriger les informations",
+        "retrait" to "Retirer cet appareil ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?")
+    val action = mapOf("remplacement" to "remplacement", "revision" to "revision", "modif" to "appareil_modif", "retrait" to "appareil_retrait",
+        "ajout" to "appareil_ajout", "cottage" to "cottage_modif", "retirer_tag" to "retirer_tag")[type]!!
+    @Composable fun texte(cle: String, lib: String) = OutlinedTextField(champs[cle] ?: "", { champs[cle] = it.take(60) }, label = { Text(lib) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    @Composable fun date(cle: String, lib: String) = ChampDate(lib, champs[cle] ?: "", Modifier.fillMaxWidth()) { champs[cle] = it }
+    @Composable fun modele() {
+        texte("modele", "Modèle")
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { modeles.take(4).forEach { m -> FilterChip(selected = champs["modele"] == m, onClick = { champs["modele"] = m }, label = { Text(m.substringBefore(" ")) }) } }
+    }
+
+    AlertDialog(onDismissRequest = { fini(null) }, title = { Text((a?.texte("nom")?.let { "$it — " } ?: "") + titres[type]) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                when (type) {
+                    "remplacement" -> { date("date", "Changé le"); if (estDaaf) { modele(); date("date_fin", "Péremption du nouveau DAAF") } else { date("date_revision", "Date réglementaire"); texte("code", "Code-barres du nouvel extincteur") }
+                        texte("commentaire", "Commentaire") }
+                    "revision" -> { date("date", "Date réglementaire"); texte("commentaire", "Société, n° de rapport…") }
+                    "modif" -> { texte("emplacement", "Emplacement"); if (estDaaf) modele(); texte("code", "Code-barres"); date("date_pose", "Posé le"); date("date_fin", "Péremption")
+                        if (!estDaaf) date("date_revision", "Date réglementaire") }
+                    "retrait" -> { Text("L'historique est conservé."); texte("commentaire", "Raison") }
+                    "ajout" -> { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = champs["type"] == "daaf", onClick = { champs["type"] = "daaf" }, label = { Text("DAAF") })
+                            FilterChip(selected = champs["type"] == "extincteur", onClick = { champs["type"] = "extincteur" }, label = { Text("Extincteur") }) }
+                        texte("emplacement", "Emplacement")
+                        if (champs["type"] == "daaf") { modele(); date("date_fin", "Péremption") } else { texte("code", "Code-barres"); date("date_revision", "Date réglementaire") } }
+                    "cottage" -> { texte("zone", "Zone"); texte("note", "Note")
+                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(champs["proprietaire"] == "1", { champs["proprietaire"] = if (it) "1" else "0" }); Text("Cottage propriétaire") }
+                        Text("Extincteur :")
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("" to "Selon appareils", "non" to "Aucun", "na" to "NA").forEach { (k, l) ->
+                            FilterChip(selected = (champs["extincteur"] ?: "") == k, onClick = { champs["extincteur"] = k }, label = { Text(l) }) } } }
+                    "retirer_tag" -> Text("Le contrôle ne demandera plus de scan pour ce cottage, jusqu'à ce qu'un nouveau tag soit associé.")
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val o = JSONObject().put("id", cottage)
+                a?.let { o.put("appareil", it.getInt("id")) }
+                champs.forEach { (k, x) -> o.put(k, x) }
+                if (type == "cottage") o.put("proprietaire", champs["proprietaire"] == "1")
+                portee.launch { App.essayer { Api.appel(action, o) }?.let { fini(it.texte("message").ifEmpty { "Enregistré." }) } }
+            }) { Text(if (type == "retrait" || type == "retirer_tag") "Retirer" else "Enregistrer") }
+        },
+        dismissButton = { TextButton(onClick = { fini(null) }) { Text("Annuler") } })
+}

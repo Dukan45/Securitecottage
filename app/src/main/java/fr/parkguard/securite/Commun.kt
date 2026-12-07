@@ -1,0 +1,129 @@
+package fr.parkguard.securite
+
+import android.app.DatePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+val Orange = Color(0xFFC2410C)
+val Nuit = Color(0xFF1F2A37)
+val Fond = Color(0xFFF4F5F7)
+val Doux = Color(0xFF5D6878)
+val Vert = Color(0xFF15803D); val VertF = Color(0xFFE8F5EC)
+val Ambre = Color(0xFFB45309); val AmbreF = Color(0xFFFDF3E2)
+val Rouge = Color(0xFFC62828); val RougeF = Color(0xFFFDECEC)
+val Gris = Color(0xFF5D6878); val GrisF = Color(0xFFECEEF1)
+
+/** Couleur, fond, symbole et libellé de chaque état (jamais la couleur seule). */
+data class Style(val c: Color, val f: Color, val icone: String, val texte: String)
+fun styleEtat(e: String) = when (e) {
+    "ok" -> Style(Vert, VertF, "✓", "À jour")
+    "bientot" -> Style(Ambre, AmbreF, "!", "Bientôt")
+    "retard" -> Style(Rouge, RougeF, "✕", "En retard ou HS")
+    else -> Style(Gris, GrisF, "?", "Jamais contrôlé")
+}
+
+@Composable
+fun Theme(contenu: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = lightColorScheme(primary = Orange, onPrimary = Color.White, secondary = Nuit, background = Fond, surface = Color.White)) {
+        Surface(Modifier.fillMaxSize(), color = Fond) {
+            Box(Modifier.fillMaxSize()) {
+                contenu()
+                // message (erreur ou confirmation) en bas de l'écran
+                App.message?.let { m ->
+                    LaunchedEffect(m) { delay(6000); if (App.message == m) App.message = null }
+                    Snackbar(Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                        action = { TextButton(onClick = { App.message = null }) { Text("OK", color = Color.White) } }) { Text(m) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Pastille(etat: String, texte: String? = null) {
+    val s = styleEtat(etat)
+    Row(Modifier.background(s.f, RoundedCornerShape(50)).padding(start = 3.dp, end = 9.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(18.dp).background(s.c, CircleShape), contentAlignment = Alignment.Center) { Text(s.icone, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        Text(" " + (texte ?: s.texte), color = s.c, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Barre du haut sombre avec titre et actions. */
+@Composable
+fun Barre(titre: String, retour: Boolean = false, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().background(Nuit).padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (retour) TextButton(onClick = { App.retour() }) { Text("←", color = Color.White, fontSize = 20.sp) }
+        else Text("🔥", fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
+        Text(titre, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        actions()
+    }
+}
+
+@Composable
+fun Chargement() { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Orange) } }
+
+@Composable
+fun Titre(t: String) { Text(t, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)) }
+
+@Composable
+fun Discret(t: String) { Text(t, color = Doux, fontSize = 13.sp) }
+
+/** Champ de date (AAAA-MM-JJ) avec le calendrier Android. */
+@Composable
+fun ChampDate(libelle: String, valeur: String, modifier: Modifier = Modifier, change: (String) -> Unit) {
+    val ctx = LocalContext.current
+    Box(modifier) {
+        OutlinedTextField(value = dateFr(valeur), onValueChange = {}, readOnly = true, label = { Text(libelle) }, modifier = Modifier.fillMaxWidth())
+        Box(Modifier.matchParentSize().clickable {
+            val c = Calendar.getInstance()
+            if (valeur.length == 10) runCatching { c.time = SimpleDateFormat("yyyy-MM-dd", Locale.FRANCE).parse(valeur)!! }
+            DatePickerDialog(ctx, { _, a, m, j -> change("%04d-%02d-%02d".format(a, m + 1, j)) }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show()
+        })
+    }
+}
+
+fun aujourdhui(): String = SimpleDateFormat("yyyy-MM-dd", Locale.FRANCE).format(java.util.Date())
+fun dateFr(d: String?, heure: Boolean = false): String {
+    if (d.isNullOrBlank() || d == "null") return "—"
+    return try {
+        val e = SimpleDateFormat(if (d.length > 10) "yyyy-MM-dd HH:mm:ss" else "yyyy-MM-dd", Locale.FRANCE).parse(d)!!
+        SimpleDateFormat(if (heure && d.length > 10) "dd/MM/yyyy HH:mm" else "dd/MM/yyyy", Locale.FRANCE).format(e)
+    } catch (x: Exception) { d }
+}
+
+@Composable
+fun Carte(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(vertical = 5.dp).background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) { contenu() }
+}
