@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -57,7 +61,8 @@ fun styleEtat(e: String) = when (e) {
 fun Theme(contenu: @Composable () -> Unit) {
     MaterialTheme(colorScheme = lightColorScheme(primary = Orange, onPrimary = Color.White, secondary = Nuit, background = Fond, surface = Color.White)) {
         Surface(Modifier.fillMaxSize(), color = Fond) {
-            Box(Modifier.fillMaxSize()) {
+            // clavier : le contenu remonte au-dessus (les barres d'Android étant cachées, la fenêtre ne se redimensionne plus seule)
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).imePadding()) {
                 contenu()
                 // message (erreur ou confirmation) en bas de l'écran
                 App.message?.let { m ->

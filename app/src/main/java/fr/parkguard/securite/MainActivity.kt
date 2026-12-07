@@ -18,6 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** Écrans de l'application. */
@@ -64,6 +67,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Api.init(this)
         nfc = NfcAdapter.getDefaultAdapter(this)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        pleinEcran()
         if (App.pile.isEmpty()) App.remplacer(if (Api.jeton.isNotEmpty()) Ecran.Tableau else Ecran.Connexion)
         setContent { Racine(nfcDispo = nfc != null, nfcActif = { nfc?.isEnabled == true }) }
     }
@@ -77,6 +82,16 @@ class MainActivity : ComponentActivity() {
         }, NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V, null)
     }
     override fun onPause() { super.onPause(); nfc?.disableReaderMode(this) }
+
+    // ---------------------------------------------------------------- plein écran : barres d'Android cachées
+    // (un glissement depuis le haut ou le bas les fait réapparaître un instant)
+    private fun pleinEcran() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) pleinEcran() }
 
     // ---------------------------------------------------------------- lecteur de codes-barres du PDA (sortie « clavier »)
     // Les caractères arrivent très vite (moins de 60 ms d'écart), terminés par Entrée ou suivis d'un silence.
