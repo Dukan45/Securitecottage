@@ -51,7 +51,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Ce que l'agent a saisi pour un appareil. */
-data class Saisie(val r: String = "", val c: String = "", val code: String = "", val daterev: String = "",
+data class Saisie(val r: String = "", val c: String = "", val code: String = "", val daterev: String = "", val datemes: String = "",
                   val present: Boolean = true, val plombe: Boolean = true, val pression: Boolean = true, val scanne: Boolean = false, val info: String = "")
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,6 +77,7 @@ fun EcranCottage(id: Int) {
             j.getJSONArray("appareils").objets().filter { it.texte("type") == "extincteur" }.forEach { a ->
                 val k = a.getInt("id").toString()
                 if (saisies[k]?.daterev.isNullOrEmpty()) saisies[k] = (saisies[k] ?: Saisie()).copy(daterev = a.texte("date_revision"))
+                if (saisies[k]?.datemes.isNullOrEmpty()) saisies[k] = (saisies[k] ?: Saisie()).copy(datemes = a.texte("date_pose"))
             }
         }
     }
@@ -222,7 +223,7 @@ fun EcranCottage(id: Int) {
                     val liste = JSONArray()
                     fun ajoute(cle: String, s: Saisie) {
                         if (s.r.isEmpty()) return
-                        liste.put(JSONObject().put("id", cle).put("r", s.r).put("c", s.c).put("code", s.code).put("daterev", s.daterev)
+                        liste.put(JSONObject().put("id", cle).put("r", s.r).put("c", s.c).put("code", s.code).put("daterev", s.daterev).put("datemes", s.datemes)
                             .put("present", s.present).put("plombe", s.plombe).put("pression", s.pression))
                     }
                     apps.forEach { a -> saisies[a.getInt("id").toString()]?.let { ajoute(a.getInt("id").toString(), it) } }
@@ -253,7 +254,7 @@ fun EcranCottage(id: Int) {
                     Discret(if (a.texte("type") == "daaf") a.texte("modele") else if (a.texte("code").isEmpty()) "sans code-barres" else "code " + a.texte("code"))
                     if (!App.lecture) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { dialogue = "remplacement" to a }) { Text(if (a.texte("type") == "daaf") "DAAF changé" else "Extincteur changé") }
-                        if (a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "revision" to a }) { Text("Date réglementaire") }
+                        if (a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "revision" to a }) { Text("📅 Dates") }
                         if (App.admin) OutlinedButton(onClick = { dialogue = "modif" to a }) { Text("Corriger") }
                         if (App.admin) TextButton(onClick = { dialogue = "retrait" to a }) { Text("Retirer", color = Rouge) }
                     }
@@ -317,10 +318,16 @@ private fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode:
     CarteAppareil(a) {
         Text(if (s.scanne) s.info else if (a != null && a.texte("code").isNotEmpty()) "Code ${a.texte("code")} — pas encore scanné" else "Pas encore de code-barres : le premier code scanné sera associé à cet extincteur",
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (s.scanne) Vert else Doux)
-        if (a != null) Discret("Date réglementaire " + dateFr(a.texte("date_revision")) + (a.texte("rev_suivante").takeIf { it.isNotEmpty() }?.let { " · prochaine vérification avant le " + dateFr(it) } ?: "") +
-            " · " + (if (a.texte("dernier_controle").isEmpty()) "jamais contrôlé" else "contrôlé le " + dateFr(a.texte("dernier_controle"))))
+        if (a != null) {
+            Discret("Mise en service : " + (if (a.texte("date_pose").isEmpty()) "à renseigner" else dateFr(a.texte("date_pose")) +
+                (a.texte("remplacer_le").takeIf { it.isNotEmpty() }?.let { " · à remplacer avant le " + dateFr(it) } ?: "")))
+            Discret("Dernier contrôle annuel : " + (if (a.texte("date_revision").isEmpty()) "à renseigner" else dateFr(a.texte("date_revision")) +
+                (a.texte("rev_suivante").takeIf { it.isNotEmpty() }?.let { " · prochain avant le " + dateFr(it) } ?: "")) +
+                " · " + (if (a.texte("dernier_controle").isEmpty()) "jamais visité" else "visité le " + dateFr(a.texte("dernier_controle"))))
+        }
         if (App.lecture) return@CarteAppareil
-        ChampDate("Date réglementaire sur l'étiquette", s.daterev, Modifier.fillMaxWidth()) { change(s.copy(daterev = it)) }
+        ChampDate("Dernier contrôle annuel (étiquette)", s.daterev, Modifier.fillMaxWidth()) { change(s.copy(daterev = it)) }
+        ChampDate("Mise en service", s.datemes, Modifier.fillMaxWidth()) { change(s.copy(datemes = it)) }
         for ((lib, v, maj) in listOf(Triple("Présent et accessible", s.present) { b: Boolean -> s.copy(present = b) },
                                        Triple("Goupille et plomb", s.plombe) { b: Boolean -> s.copy(plombe = b) },
                                        Triple("Aiguille dans le vert", s.pression) { b: Boolean -> s.copy(pression = b) })) {

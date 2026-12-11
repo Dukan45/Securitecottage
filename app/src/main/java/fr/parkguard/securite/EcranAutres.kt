@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -169,9 +170,10 @@ fun EcranGestion() {
                 }
                 nombre("freq_daaf", "Contrôle des DAAF tous les … jours")
                 nombre("freq_ext", "Contrôle des extincteurs tous les … jours")
-                nombre("revision_ext", "Date réglementaire des extincteurs valable … mois")
+                nombre("revision_ext", "Contrôle annuel des extincteurs : tous les … mois")
+                nombre("vie_ext", "Remplacer un extincteur … ans après sa mise en service")
                 nombre("avance", "Orange … jours avant le contrôle")
-                nombre("alerte_fin", "Prévenir … jours avant péremption / date réglementaire")
+                nombre("alerte_fin", "Prévenir … jours avant péremption, remplacement ou contrôle annuel")
                 nombre("vie_daaf", "Durée de vie d'un DAAF (ans)")
                 interrupteur("exiger_tag", "Contrôle seulement après le scan du tag NFC")
                 nombre("presence_min", "Le tag scanné reste valable … minutes")
@@ -216,16 +218,16 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
     val champs = remember {
         mutableStateMapOf<String, String>().apply {
             when (type) {
-                "remplacement" -> { put("date", aujourdhui()); put("modele", modeles.firstOrNull() ?: ""); put("date_revision", aujourdhui())
+                "remplacement" -> { put("date", aujourdhui()); put("modele", modeles.firstOrNull() ?: ""); put("date_revision", aujourdhui()); put("date_pose", aujourdhui())
                     val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.YEAR, vieDaaf); put("date_fin", "%04d-%02d-%02d".format(c.get(1), c.get(2) + 1, c.get(5))) }
-                "revision" -> put("date", aujourdhui())
+                "revision" -> { put("date", a?.texte("date_revision") ?: ""); put("mes", a?.texte("date_pose") ?: "") }
                 "modif" -> a?.let { x -> listOf("emplacement", "code", "modele", "date_pose", "date_fin", "date_revision").forEach { put(it, x.texte(it)) } }
                 "ajout" -> { put("type", "daaf"); put("modele", modeles.firstOrNull() ?: "") }
                 "cottage" -> fiche?.let { put("zone", it.texte("zone")); put("note", it.texte("note")); put("extincteur", it.texte("extincteur")) }
             }
         }
     }
-    val titres = mapOf("remplacement" to (if (estDaaf) "DAAF changé" else "Extincteur changé"), "revision" to "Nouvelle date réglementaire", "modif" to "Corriger les informations",
+    val titres = mapOf("remplacement" to (if (estDaaf) "DAAF changé" else "Extincteur changé"), "revision" to "Dates", "modif" to "Corriger les informations",
         "retrait" to "Retirer cet appareil ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?", "retirer_cottage" to "Retirer ce cottage ?")
     val action = mapOf("remplacement" to "remplacement", "revision" to "revision", "modif" to "appareil_modif", "retrait" to "appareil_retrait",
         "ajout" to "appareil_ajout", "cottage" to "cottage_modif", "retirer_tag" to "retirer_tag", "retirer_cottage" to "cottage_retrait")[type]!!
@@ -240,17 +242,19 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (type) {
-                    "remplacement" -> { date("date", "Changé le"); if (estDaaf) { modele(); date("date_fin", "Péremption du nouveau DAAF") } else { date("date_revision", "Date réglementaire"); texte("code", "Code-barres du nouvel extincteur") }
+                    "remplacement" -> { date("date", "Changé le"); if (estDaaf) { modele(); date("date_fin", "Péremption du nouveau DAAF") } else { date("date_pose", "Mise en service du nouvel extincteur"); date("date_revision", "Dernier contrôle annuel"); texte("code", "Code-barres du nouvel extincteur") }
                         texte("commentaire", "Commentaire") }
-                    "revision" -> { date("date", "Date réglementaire"); texte("commentaire", "Société, n° de rapport…") }
-                    "modif" -> { texte("emplacement", "Emplacement"); if (estDaaf) modele(); texte("code", "Code-barres"); date("date_pose", "Posé le"); date("date_fin", "Péremption")
-                        if (!estDaaf) date("date_revision", "Date réglementaire") }
+                    "revision" -> { date("date", "Dernier contrôle annuel"); Text("Passage de la société de maintenance, tous les ans.", fontSize = 12.sp)
+                        date("mes", "Mise en service"); Text("Alerte de remplacement ${App.reglages?.optInt("vie_ext", 10) ?: 10} ans après.", fontSize = 12.sp)
+                        texte("commentaire", "Société, n° de rapport…") }
+                    "modif" -> { texte("emplacement", "Emplacement"); if (estDaaf) modele(); texte("code", "Code-barres"); date("date_pose", if (estDaaf) "Posé le" else "Mise en service"); if (estDaaf) date("date_fin", "Péremption")
+                        if (!estDaaf) date("date_revision", "Dernier contrôle annuel") }
                     "retrait" -> { Text("L'historique est conservé."); texte("commentaire", "Raison") }
                     "ajout" -> { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(selected = champs["type"] == "daaf", onClick = { champs["type"] = "daaf" }, label = { Text("DAAF") })
                             FilterChip(selected = champs["type"] == "extincteur", onClick = { champs["type"] = "extincteur" }, label = { Text("Extincteur") }) }
                         texte("emplacement", "Emplacement")
-                        if (champs["type"] == "daaf") { modele(); date("date_fin", "Péremption") } else { texte("code", "Code-barres"); date("date_revision", "Date réglementaire") } }
+                        if (champs["type"] == "daaf") { modele(); date("date_fin", "Péremption") } else { texte("code", "Code-barres"); date("date_pose", "Mise en service"); date("date_revision", "Dernier contrôle annuel") } }
                     "cottage" -> { texte("zone", "Zone"); texte("note", "Note")
                         Text("Extincteur :")
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("" to "Selon appareils", "non" to "Aucun", "na" to "NA").forEach { (k, l) ->
@@ -265,6 +269,11 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                 val o = JSONObject().put("id", cottage)
                 a?.let { o.put("appareil", it.getInt("id")) }
                 champs.forEach { (k, x) -> o.put(k, x) }
+                if (type == "revision") {   // n'envoyer que les dates changées
+                    if (champs["date"] == a?.texte("date_revision")) o.remove("date")
+                    if (champs["mes"] == a?.texte("date_pose")) o.remove("mes")
+                    if (!o.has("date") && !o.has("mes")) { App.message = "Aucune date modifiée."; return@Button }
+                }
                 portee.launch { App.essayer { Api.appel(action, o) }?.let { fini(it.texte("message").ifEmpty { "Enregistré." }); if (type == "retirer_cottage") App.retour() } }
             }) { Text(if (type.startsWith("retir")) "Retirer" else "Enregistrer") }
         },
