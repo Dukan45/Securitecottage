@@ -307,7 +307,12 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
     var ancien by remember { mutableStateOf("reserve") }
     var commentaire by remember { mutableStateOf("") }
     var envoi by remember { mutableStateOf(false) }
-    fun prendCode(c: String) { code = c.trim(); depuis = reserve?.firstOrNull { it.texte("code") == code }?.getInt("id") ?: 0 }
+    fun prendCode(c: String) {
+        code = c.trim()
+        val x = reserve?.firstOrNull { it.texte("code").isNotEmpty() && it.texte("code") == code }
+        val choisi = reserve?.firstOrNull { it.getInt("id") == depuis }
+        if (x != null) depuis = x.getInt("id") else if (choisi != null && choisi.texte("code").isNotEmpty()) depuis = 0   // un extincteur du stock sans code choisi reste choisi : il recevra ce code
+    }
     LaunchedEffect(Unit) {
         App.essayer { Api.appel("parc") }?.let { p -> reserve = p.getJSONArray("extincteurs").objets().filter { it.texte("famille") == "reserve" && !it.optBoolean("hs") } }
     }
@@ -323,15 +328,19 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
                 Text("Appuie sur la gâchette face au nouvel extincteur.", fontSize = 12.sp, color = Doux)
                 Text("Nouvel extincteur", fontWeight = FontWeight.SemiBold)
                 val r = reserve
-                @Composable fun option(id: Int, titre: String, sous: String) = Row(Modifier.fillMaxWidth().clickable { depuis = id; if (id != 0) code = r?.firstOrNull { it.getInt("id") == id }?.texte("code") ?: code },
+                @Composable fun option(id: Int, titre: String, sous: String) = Row(Modifier.fillMaxWidth().clickable { depuis = id; r?.firstOrNull { it.getInt("id") == id }?.texte("code")?.takeIf { it.isNotEmpty() }?.let { code = it } },
                     verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = depuis == id, onClick = { depuis = id; if (id != 0) code = r?.firstOrNull { it.getInt("id") == id }?.texte("code") ?: code })
+                    RadioButton(selected = depuis == id, onClick = { depuis = id; r?.firstOrNull { it.getInt("id") == id }?.texte("code")?.takeIf { it.isNotEmpty() }?.let { code = it } })
                     Column { Text(titre, fontSize = 14.sp, fontWeight = FontWeight.SemiBold); if (sous.isNotEmpty()) Text(sous, fontSize = 12.sp, color = Doux) }
                 }
                 if (r == null) Text("Chargement de la réserve…", fontSize = 12.sp, color = Doux)
-                else r.forEach { x -> option(x.getInt("id"), "📦 " + x.texte("code").ifEmpty { "sans code" } + (genreExt(x).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+                else {
+                    r.filter { it.texte("code").isEmpty() }.groupBy { genreExt(it) }.toList().sortedBy { it.first != genreExt(a) }.forEach { (g, l) ->
+                        option(l.first().getInt("id"), "📦 Stock : " + g.ifEmpty { "type à préciser" }, "${l.size} en réserve, sans code : il prendra le code scanné") }
+                    r.filter { it.texte("code").isNotEmpty() }.forEach { x -> option(x.getInt("id"), "📦 " + x.texte("code") + (genreExt(x).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                     listOfNotNull(x.texte("date_pose").takeIf { it.isNotEmpty() }?.let { "mis en service " + dateFr(it) },
                         x.optJSONArray("raisons")?.optJSONObject(0)?.texte("texte")).joinToString(" · ")) }
+                }
                 option(0, "Neuf, pas encore enregistré", "")
                 if (depuis == 0) {
                     ChoixType(agent, modele) { ag, m -> agent = ag; modele = m }
@@ -349,7 +358,7 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
         confirmButton = {
             Button(enabled = !envoi, onClick = {
                 val o = JSONObject().put("id", cottage).put("appareil", a.getInt("id")).put("date", date).put("ancien", ancien).put("commentaire", commentaire)
-                if (depuis != 0) o.put("depuis", depuis) else o.put("code", code).put("agent", agent).put("modele", modele).put("date_pose", mes).put("date_revision", rev)
+                if (depuis != 0) o.put("depuis", depuis).put("code", code) else o.put("code", code).put("agent", agent).put("modele", modele).put("date_pose", mes).put("date_revision", rev)
                 envoi = true
                 portee.launch { val x = App.essayer { Api.appel("remplacement", o) }; envoi = false; x?.let { fini(it.texte("message").ifEmpty { "Enregistré." }) } }
             }) { Text("Enregistrer") }
