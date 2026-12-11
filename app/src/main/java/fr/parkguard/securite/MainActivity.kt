@@ -35,6 +35,8 @@ sealed class Ecran {
     data class Historique(val cottage: String = "") : Ecran()
     object Gestion : Ecran()
     object Pointeaux : Ecran()
+    /** Tous les extincteurs avec leur code : la réserve et ceux en place. */
+    object Parc : Ecran()
 }
 
 /** État global : pile d'écrans, utilisateur connecté, message à afficher. */
@@ -46,6 +48,8 @@ object App {
     var famille by mutableStateOf("")
     val bat get() = famille == "batiment"
     val ecran: Ecran get() = pile.lastOrNull() ?: Ecran.Connexion
+    /** Fenêtre ouverte qui veut le prochain code-barres (ex. « Extincteur changé ») : l'écran derrière ne le reçoit pas. */
+    var captureCode: ((String) -> Unit)? = null
     fun aller(e: Ecran) { pile.add(e) }
     fun remplacer(e: Ecran) { pile.clear(); pile.add(e) }
     fun retour(): Boolean { if (pile.size <= 1) return false; pile.removeAt(pile.size - 1); return true }
@@ -110,7 +114,7 @@ class MainActivity : ComponentActivity() {
 
     private fun emettre() {
         val c = tampon.toString().trim()
-        if (c.length >= 3 && rapides >= c.length - 1) Lecteurs.codes.tryEmit(c)
+        if (c.length >= 3 && rapides >= c.length - 1) App.captureCode?.let { bip(true); it(c) } ?: Lecteurs.codes.tryEmit(c)
         tampon.clear(); rapides = 0
     }
 
@@ -158,6 +162,7 @@ fun Racine(nfcDispo: Boolean, nfcActif: () -> Boolean) {
             is Ecran.Historique -> EcranHistorique(e.cottage)
             Ecran.Gestion -> EcranGestion()
             Ecran.Pointeaux -> EcranPointeaux(nfcDispo)
+            Ecran.Parc -> EcranParc()
         }
     }
 }

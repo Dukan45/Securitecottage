@@ -72,7 +72,7 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
             val r = App.essayer { Api.appel("code", params = mapOf("code" to c)) } ?: return@collect
             if (r.optBoolean("ok")) {
                 act.bip(true); App.retour()
-                App.aller(if (r.texte("famille") == "batiment") Ecran.Extincteur(r.getInt("cottage_id"), r.getInt("appareil"), c) else Ecran.Cottage(r.getInt("cottage_id")))
+                App.aller(if (r.texte("famille") != "cottage") Ecran.Extincteur(r.getInt("cottage_id"), r.getInt("appareil"), c) else Ecran.Cottage(r.getInt("cottage_id")))
             } else if (a.texte("code").isEmpty()) {
                 act.bip(true); s = s.copy(code = c, scanne = true, r = if (s.r.isEmpty()) "ok" else s.r, info = "✓ Nouveau code $c : il sera associé à cet extincteur à l'enregistrement")
             } else { act.bip(false); App.message = "Le code $c n'est associé à aucun extincteur. Ouvre le local de cet extincteur pour l'associer." }
@@ -86,6 +86,7 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
         if (f == null) { Chargement(); return@Column }
         if (a == null) { Discret("   Cet extincteur n'existe plus (retiré)."); return@Column }
         val bat = f.texte("famille") == "batiment"
+        val res = f.texte("famille") == "reserve"
         val actif = f.optBoolean("present") && !App.lecture
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
             // ------------------------------------------------ informations
@@ -95,7 +96,7 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
                     Pastille(a.texte("etat"))
                 }
                 val lignes = listOf(
-                    (if (bat) "Local" else "Cottage") to (f.texte("numero") + (f.texte("zone").takeIf { it.isNotEmpty() }?.let { if (bat) " · $it" else " · zone $it" } ?: "")),
+                    (if (res) "Où" else if (bat) "Local" else "Cottage") to if (res) "📦 En réserve" else (f.texte("numero") + (f.texte("zone").takeIf { it.isNotEmpty() }?.let { if (bat) " · $it" else " · zone $it" } ?: "")),
                     "N° sur la fiche" to a.texte("repere"),
                     "Type" to a.texte("modele"),
                     "Code-barres" to a.texte("code").ifEmpty { "pas encore associé" },
@@ -114,8 +115,16 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
                 }
             }
 
+            if (res) {
+                Discret("Pour le mettre en place : ouvre l'extincteur qu'il remplace, « Extincteur changé », puis scanne ce code. Pour un nouvel emplacement : « Ajouter » dans le local (responsable) avec ce code.")
+                if (!App.lecture) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedButton(onClick = { dialogue = "revision" }) { Text("📅 Dates") }
+                    if (App.admin) OutlinedButton(onClick = { dialogue = "modif" }) { Text("Corriger") }
+                    if (App.admin) TextButton(onClick = { dialogue = "retrait" }) { Text("Sortir (rebut)", color = Rouge) }
+                }
+            }
             // ------------------------------------------------ contrôle
-            if (!App.lecture) {
+            if (!App.lecture && !res) {
                 Titre("Contrôle")
                 if (!actif) Discret("Scanne d'abord le tag NFC du cottage (depuis la fiche du cottage).")
                 BlocExtincteur(a, s, actif, exigeCode, bat) { s = it }
@@ -136,10 +145,11 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
                     OutlinedButton(onClick = { dialogue = "remplacement" }) { Text("Extincteur changé") }
                     OutlinedButton(onClick = { dialogue = "revision" }) { Text("📅 Dates") }
                     if (App.admin) OutlinedButton(onClick = { dialogue = "modif" }) { Text("Corriger") }
+                    if (App.admin) OutlinedButton(onClick = { dialogue = "vers_reserve" }) { Text("↩ Réserve") }
                     if (App.admin) TextButton(onClick = { dialogue = "retrait" }) { Text("Retirer", color = Rouge) }
                 }
             }
-            TextButton(onClick = { val prec = App.pile.getOrNull(App.pile.size - 2); App.retour(); if (prec != Ecran.Cottage(cid)) App.aller(Ecran.Cottage(cid)) }) { Text(if (bat) "Voir tout le local « ${f.texte("numero")} »" else "Voir tout le cottage") }
+            if (!res) TextButton(onClick = { val prec = App.pile.getOrNull(App.pile.size - 2); App.retour(); if (prec != Ecran.Cottage(cid)) App.aller(Ecran.Cottage(cid)) }) { Text(if (bat) "Voir tout le local « ${f.texte("numero")} »" else "Voir tout le cottage") }
 
             // ------------------------------------------------ historique
             Titre("Historique de l'extincteur")
@@ -149,6 +159,6 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
         }
     }
     dialogue?.let { type ->
-        DialogueGestion(type, a, cid, f) { msg -> dialogue = null; if (msg != null) { App.message = msg; if (type == "retrait") App.retour() else recharge++ } }
+        DialogueGestion(type, a, cid, f) { msg -> dialogue = null; if (msg != null) { App.message = msg; if (type == "retrait" || type == "vers_reserve" || type == "remplacement") App.retour() else recharge++ } }
     }
 }

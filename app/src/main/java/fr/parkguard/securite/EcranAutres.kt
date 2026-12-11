@@ -1,6 +1,7 @@
 package fr.parkguard.securite
 
 import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,10 +22,12 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -211,6 +214,7 @@ fun EcranGestion() {
 // ---------------------------------------------------------------- fenêtres de la fiche cottage
 @Composable
 fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObject?, fini: (String?) -> Unit) {
+    if (type == "remplacement" && a?.texte("type") == "extincteur") { DialogueEchange(a, cottage, fini); return }
     val portee = rememberCoroutineScope()
     val modeles = App.reglages?.optJSONArray("modeles")?.let { m -> (0 until m.length()).map { m.getString(it) } } ?: emptyList()
     val vieDaaf = App.reglages?.optInt("vie_daaf", 10) ?: 10
@@ -229,8 +233,8 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
         }
     }
     val titres = mapOf("remplacement" to (if (estDaaf) "DAAF changé" else "Extincteur changé"), "revision" to "Dates", "modif" to "Corriger les informations",
-        "retrait" to "Retirer cet appareil ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?", "retirer_cottage" to "Retirer ce cottage ?")
-    val action = mapOf("remplacement" to "remplacement", "revision" to "revision", "modif" to "appareil_modif", "retrait" to "appareil_retrait",
+        "retrait" to "Retirer cet appareil ?", "vers_reserve" to "Remettre en réserve ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?", "retirer_cottage" to "Retirer ce cottage ?")
+    val action = mapOf("remplacement" to "remplacement", "revision" to "revision", "modif" to "appareil_modif", "retrait" to "appareil_retrait", "vers_reserve" to "vers_reserve",
         "ajout" to "appareil_ajout", "cottage" to "cottage_modif", "retirer_tag" to "retirer_tag", "retirer_cottage" to "cottage_retrait")[type]!!
     @Composable fun texte(cle: String, lib: String) = OutlinedTextField(champs[cle] ?: "", { champs[cle] = it.take(60) }, label = { Text(lib) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     @Composable fun date(cle: String, lib: String) = ChampDate(lib, champs[cle] ?: "", Modifier.fillMaxWidth()) { champs[cle] = it }
@@ -252,7 +256,8 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                         texte("emplacement", if (estBat) "Localisation" else "Emplacement"); if (estDaaf) modele(); texte("code", "Code-barres"); date("date_pose", if (estDaaf) "Posé le" else "Mise en service"); if (estDaaf) date("date_fin", "Péremption")
                         if (!estDaaf) date("date_revision", "Dernier contrôle annuel") }
                     "retrait" -> { Text("L'historique est conservé."); texte("commentaire", "Raison") }
-                    "ajout" -> if (estBat) { texte("repere", "N° sur la fiche"); texte("emplacement", "Localisation"); texte("modele", "Type (6L, 2kg…)"); texte("code", "Code-barres")
+                    "vers_reserve" -> { Text("Il quitte cet emplacement et retourne en réserve, avec son code, ses dates et son historique."); texte("commentaire", "Raison") }
+                    "ajout" -> if (estBat) { texte("repere", "N° sur la fiche"); texte("emplacement", "Localisation"); texte("modele", "Type (6L, 2kg…)"); texte("code", "Code-barres"); Text("Un code de la réserve : l'extincteur de la réserve est placé ici (il garde ses dates).", fontSize = 12.sp)
                         date("date_pose", "Mise en service"); date("date_revision", "Dernier contrôle annuel") } else { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(selected = champs["type"] == "daaf", onClick = { champs["type"] = "daaf" }, label = { Text("DAAF") })
                             FilterChip(selected = champs["type"] == "extincteur", onClick = { champs["type"] = "extincteur" }, label = { Text("Extincteur") }) }
@@ -279,6 +284,71 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                 }
                 portee.launch { App.essayer { Api.appel(action, o) }?.let { fini(it.texte("message").ifEmpty { "Enregistré." }); if (type == "retirer_cottage") App.retour() } }
             }) { Text(if (type.startsWith("retir")) "Retirer" else "Enregistrer") }
+        },
+        dismissButton = { TextButton(onClick = { fini(null) }) { Text("Annuler") } })
+}
+
+/** Extincteur changé : le nouveau vient de la réserve (scanné ou choisi) ou il est neuf ; l'ancien retourne en réserve ou sort de la liste. */
+@Composable
+fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
+    val act = LocalContext.current as MainActivity
+    val portee = rememberCoroutineScope()
+    var reserve by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var date by remember { mutableStateOf(aujourdhui()) }
+    var code by remember { mutableStateOf("") }
+    var depuis by remember { mutableStateOf(0) }   // id de l'extincteur de la réserve, 0 = neuf
+    var modele by remember { mutableStateOf(a.texte("modele")) }
+    var mes by remember { mutableStateOf(aujourdhui()) }
+    var rev by remember { mutableStateOf(aujourdhui()) }
+    var ancien by remember { mutableStateOf("reserve") }
+    var commentaire by remember { mutableStateOf("") }
+    var envoi by remember { mutableStateOf(false) }
+    fun prendCode(c: String) { code = c.trim(); depuis = reserve?.firstOrNull { it.texte("code") == code }?.getInt("id") ?: 0 }
+    LaunchedEffect(Unit) {
+        App.essayer { Api.appel("parc") }?.let { p -> reserve = p.getJSONArray("extincteurs").objets().filter { it.texte("famille") == "reserve" && !it.optBoolean("hs") } }
+    }
+    DisposableEffect(Unit) { App.captureCode = { prendCode(it) }; onDispose { App.captureCode = null } }
+    AlertDialog(onDismissRequest = { fini(null) }, title = { Text(a.texte("nom") + " — changé") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChampDate("Changé le", date, Modifier.fillMaxWidth()) { date = it }
+                OutlinedTextField(code, { prendCode(it.take(60)) }, label = { Text("Code-barres du nouvel extincteur") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = { TextButton(onClick = {
+                        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(act).startScan().addOnSuccessListener { b -> b.rawValue?.let { prendCode(it) } }
+                    }) { Text("📷") } })
+                Text("Appuie sur la gâchette face au nouvel extincteur.", fontSize = 12.sp, color = Doux)
+                Text("Nouvel extincteur", fontWeight = FontWeight.SemiBold)
+                val r = reserve
+                @Composable fun option(id: Int, titre: String, sous: String) = Row(Modifier.fillMaxWidth().clickable { depuis = id; if (id != 0) code = r?.firstOrNull { it.getInt("id") == id }?.texte("code") ?: code },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = depuis == id, onClick = { depuis = id; if (id != 0) code = r?.firstOrNull { it.getInt("id") == id }?.texte("code") ?: code })
+                    Column { Text(titre, fontSize = 14.sp, fontWeight = FontWeight.SemiBold); if (sous.isNotEmpty()) Text(sous, fontSize = 12.sp, color = Doux) }
+                }
+                if (r == null) Text("Chargement de la réserve…", fontSize = 12.sp, color = Doux)
+                else r.forEach { x -> option(x.getInt("id"), "📦 " + x.texte("code").ifEmpty { "sans code" } + (x.texte("modele").takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+                    listOfNotNull(x.texte("date_pose").takeIf { it.isNotEmpty() }?.let { "mis en service " + dateFr(it) },
+                        x.optJSONArray("raisons")?.optJSONObject(0)?.texte("texte")).joinToString(" · ")) }
+                option(0, "Neuf, pas encore enregistré", "")
+                if (depuis == 0) {
+                    OutlinedTextField(modele, { modele = it.take(60) }, label = { Text("Type (6L, 2kg…)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    ChampDate("Mise en service", mes, Modifier.fillMaxWidth()) { mes = it }
+                    ChampDate("Dernier contrôle annuel", rev, Modifier.fillMaxWidth()) { rev = it }
+                }
+                Text("L'ancien extincteur" + (a.texte("code").takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""), fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = ancien == "reserve", onClick = { ancien = "reserve" }, label = { Text("Retourne en réserve") })
+                    FilterChip(selected = ancien == "sortie", onClick = { ancien = "sortie" }, label = { Text("Sort (maintenance, rebut)") })
+                }
+                OutlinedTextField(commentaire, { commentaire = it.take(500) }, label = { Text("Commentaire") }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(enabled = !envoi, onClick = {
+                val o = JSONObject().put("id", cottage).put("appareil", a.getInt("id")).put("date", date).put("ancien", ancien).put("commentaire", commentaire)
+                if (depuis != 0) o.put("depuis", depuis) else o.put("code", code).put("modele", modele).put("date_pose", mes).put("date_revision", rev)
+                envoi = true
+                portee.launch { val x = App.essayer { Api.appel("remplacement", o) }; envoi = false; x?.let { fini(it.texte("message").ifEmpty { "Enregistré." }) } }
+            }) { Text("Enregistrer") }
         },
         dismissButton = { TextButton(onClick = { fini(null) }) { Text("Annuler") } })
 }

@@ -130,6 +130,10 @@ fun EcranCottage(id: Int) {
         }
         portee.launch {
             val r = App.essayer { Api.appel("code", params = mapOf("code" to c)) }
+            if (r != null && r.optBoolean("ok") && r.texte("famille") == "reserve") {
+                if (!bat) { act.bip(true); proposeExt = c; return@launch }   // extincteur de la réserve trouvé dans ce cottage : il y sera placé
+                act.bip(false); App.message = "Le code $c est celui d'un extincteur de la réserve. Pour le mettre à la place d'un extincteur : ouvre celui-ci, « Extincteur changé », puis scanne ce code."; return@launch
+            }
             if (r != null && r.optBoolean("ok")) { act.bip(false); App.message = "Le code $c est celui d'un extincteur " + (if (bat) "de « ${r.texte("cottage")} »" else "du cottage ${r.texte("cottage")}") + " : ce n'est pas le bon extincteur, ou il a été déplacé."; return@launch }
             if (bat) { act.bip(true); codeAAssocier = c; return@launch }   // plusieurs extincteurs dans le local : l'agent choisit lequel
             val libre = exts.firstOrNull { it.texte("code").isEmpty() && saisies[it.getInt("id").toString()]?.scanne != true }
@@ -283,6 +287,7 @@ fun EcranCottage(id: Int) {
                         if (a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "revision" to a }) { Text("📅 Dates") }
                         if (bat) OutlinedButton(onClick = { App.aller(Ecran.Extincteur(id, a.getInt("id"))) }) { Text("Fiche") }
                         if (App.admin) OutlinedButton(onClick = { dialogue = "modif" to a }) { Text("Corriger") }
+                        if (App.admin && a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "vers_reserve" to a }) { Text("↩ Réserve") }
                         if (App.admin) TextButton(onClick = { dialogue = "retrait" to a }) { Text("Retirer", color = Rouge) }
                     }
                 }
@@ -310,7 +315,7 @@ fun EcranCottage(id: Int) {
     }
     proposeExt?.let { c ->
         AlertDialog(onDismissRequest = { proposeExt = null }, title = { Text("Code inconnu") },
-            text = { Text("Le code $c ne correspond à aucun extincteur connu. L'ajouter comme extincteur de ce cottage ?") },
+            text = { Text("Le code $c n'est encore associé à aucun extincteur de ce cottage (code inconnu ou extincteur de la réserve). L'ajouter comme extincteur de ce cottage ?") },
             confirmButton = { Button(onClick = { proposeExt = null; act.bip(true); nouveau = Saisie(r = "ok", code = c, scanne = true, info = "✓ Code $c : nouvel extincteur") }) { Text("Ajouter") } },
             dismissButton = { TextButton(onClick = { proposeExt = null }) { Text("Ignorer") } })
     }

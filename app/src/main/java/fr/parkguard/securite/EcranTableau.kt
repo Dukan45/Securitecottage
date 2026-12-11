@@ -101,7 +101,7 @@ fun EcranTableau(nfcDispo: Boolean) {
     LaunchedEffect(Unit) {
         Lecteurs.codes.collect { code ->
             val r = App.essayer { Api.appel("code", params = mapOf("code" to code.trim())) } ?: return@collect
-            if (r.optBoolean("ok")) { act.bip(true); App.aller(if (r.texte("famille") == "batiment") Ecran.Extincteur(r.getInt("cottage_id"), r.getInt("appareil"), code.trim()) else Ecran.Cottage(r.getInt("cottage_id"))) }
+            if (r.optBoolean("ok")) { act.bip(true); App.aller(if (r.texte("famille") != "cottage") Ecran.Extincteur(r.getInt("cottage_id"), r.getInt("appareil"), code.trim()) else Ecran.Cottage(r.getInt("cottage_id"))) }
             else { act.bip(false); App.message = "Le code $code n'est associé à aucun extincteur. Ouvre son " + (if (App.bat) "local" else "cottage") + " puis scanne-le pour l'associer." }
         }
     }
@@ -114,6 +114,7 @@ fun EcranTableau(nfcDispo: Boolean) {
                 TextButton(onClick = { menu = true }) { Text("☰", color = Color.White, fontSize = 20.sp) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(if (bat) "⇄ Passer aux cottages" else "⇄ Passer aux bâtiments") }, onClick = { menu = false; App.famille = if (bat) "cottage" else "batiment"; App.remplacer(Ecran.Tableau) })
+                    DropdownMenuItem(text = { Text("🧯 Extincteurs et réserve") }, onClick = { menu = false; App.aller(Ecran.Parc) })
                     DropdownMenuItem(text = { Text("Historique") }, onClick = { menu = false; App.aller(Ecran.Historique()) })
                     if (App.admin) DropdownMenuItem(text = { Text("Encoder les pointeaux") }, onClick = { menu = false; App.aller(Ecran.Pointeaux) })
                     if (App.admin) DropdownMenuItem(text = { Text("Gestion (responsable)") }, onClick = { menu = false; App.aller(Ecran.Gestion) })
