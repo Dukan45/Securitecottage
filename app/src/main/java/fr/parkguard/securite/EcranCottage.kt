@@ -77,7 +77,6 @@ fun EcranCottage(id: Int) {
             j.getJSONArray("appareils").objets().filter { it.texte("type") == "extincteur" }.forEach { a ->
                 val k = a.getInt("id").toString()
                 if (saisies[k]?.daterev.isNullOrEmpty()) saisies[k] = (saisies[k] ?: Saisie()).copy(daterev = a.texte("date_revision"))
-                if (saisies[k]?.datemes.isNullOrEmpty()) saisies[k] = (saisies[k] ?: Saisie()).copy(datemes = a.texte("date_pose"))
             }
         }
     }
@@ -327,7 +326,7 @@ private fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode:
         }
         if (App.lecture) return@CarteAppareil
         ChampDate("Dernier contrôle annuel (étiquette)", s.daterev, Modifier.fillMaxWidth()) { change(s.copy(daterev = it)) }
-        ChampDate("Mise en service", s.datemes, Modifier.fillMaxWidth()) { change(s.copy(datemes = it)) }
+        if (a == null || a.texte("date_pose").isEmpty()) ChampDate("Mise en service", s.datemes, Modifier.fillMaxWidth()) { change(s.copy(datemes = it)) }
         for ((lib, v, maj) in listOf(Triple("Présent et accessible", s.present) { b: Boolean -> s.copy(present = b) },
                                        Triple("Goupille et plomb", s.plombe) { b: Boolean -> s.copy(plombe = b) },
                                        Triple("Aiguille dans le vert", s.pression) { b: Boolean -> s.copy(pression = b) })) {
