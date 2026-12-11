@@ -30,6 +30,8 @@ sealed class Ecran {
     object Choix : Ecran()
     object Tableau : Ecran()
     data class Cottage(val id: Int) : Ecran()
+    /** Fiche d'un extincteur (bâtiments) : ouverte par le scan de son code-barres. code = code scanné, à associer s'il n'en a pas encore. */
+    data class Extincteur(val cottage: Int, val appareil: Int, val code: String = "") : Ecran()
     data class Historique(val cottage: String = "") : Ecran()
     object Gestion : Ecran()
     object Pointeaux : Ecran()
@@ -152,6 +154,7 @@ fun Racine(nfcDispo: Boolean, nfcActif: () -> Boolean) {
             Ecran.Choix -> EcranChoix()
             Ecran.Tableau -> EcranTableau(nfcDispo)
             is Ecran.Cottage -> EcranCottage(e.id)
+            is Ecran.Extincteur -> EcranExtincteur(e.cottage, e.appareil, e.code)
             is Ecran.Historique -> EcranHistorique(e.cottage)
             Ecran.Gestion -> EcranGestion()
             Ecran.Pointeaux -> EcranPointeaux(nfcDispo)

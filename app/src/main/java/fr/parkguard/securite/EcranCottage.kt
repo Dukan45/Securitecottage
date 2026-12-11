@@ -56,6 +56,12 @@ data class Saisie(val r: String = "", val c: String = "", val code: String = "",
                   // bâtiments : les 6 points de la fiche de vérification
                   val picto: Boolean = true, val datectl: Boolean = true, val fixation: Boolean = true, val etatGen: Boolean = true) {
     fun nonConforme(bat: Boolean) = !present || !plombe || (if (bat) !picto || !datectl || !fixation || !etatGen else !pression)
+    /** Saisie envoyée à l'API (action « controle »). */
+    fun json(cle: String, bat: Boolean): JSONObject {
+        val o = JSONObject().put("id", cle).put("r", r).put("c", c).put("code", code).put("daterev", daterev).put("datemes", datemes).put("present", present).put("plombe", plombe)
+        if (bat) o.put("picto", picto).put("datectl", datectl).put("fixation", fixation).put("etat_gen", etatGen) else o.put("pression", pression)
+        return o
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -119,7 +125,7 @@ fun EcranCottage(id: Int) {
             val k = a.getInt("id").toString()
             act.bip(true)
             saisies[k] = (saisies[k] ?: Saisie()).let { s -> s.copy(code = c, scanne = true, r = if (s.r.isEmpty()) "ok" else s.r, info = "✓ Code $c : c'est bien " + (if (bat) "l'extincteur n°" + a.texte("repere") else "l'extincteur de ce cottage")) }
-            if (bat) filtreExt = a.texte("repere")
+            if (bat) { App.aller(Ecran.Extincteur(id, a.getInt("id"), c)); return }
             return
         }
         portee.launch {
@@ -244,10 +250,7 @@ fun EcranCottage(id: Int) {
                     val liste = JSONArray()
                     fun ajoute(cle: String, s: Saisie) {
                         if (s.r.isEmpty()) return
-                        val o = JSONObject().put("id", cle).put("r", s.r).put("c", s.c).put("code", s.code).put("daterev", s.daterev).put("datemes", s.datemes)
-                            .put("present", s.present).put("plombe", s.plombe)
-                        if (bat) o.put("picto", s.picto).put("datectl", s.datectl).put("fixation", s.fixation).put("etat_gen", s.etatGen) else o.put("pression", s.pression)
-                        liste.put(o)
+                        liste.put(s.json(cle, bat))
                     }
                     apps.forEach { a -> saisies[a.getInt("id").toString()]?.let { ajoute(a.getInt("id").toString(), it) } }
                     nouveau?.let { ajoute("new", it) }
@@ -278,6 +281,7 @@ fun EcranCottage(id: Int) {
                     if (!App.lecture) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { dialogue = "remplacement" to a }) { Text(if (a.texte("type") == "daaf") "DAAF changé" else "Extincteur changé") }
                         if (a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "revision" to a }) { Text("📅 Dates") }
+                        if (bat) OutlinedButton(onClick = { App.aller(Ecran.Extincteur(id, a.getInt("id"))) }) { Text("Fiche") }
                         if (App.admin) OutlinedButton(onClick = { dialogue = "modif" to a }) { Text("Corriger") }
                         if (App.admin) TextButton(onClick = { dialogue = "retrait" to a }) { Text("Retirer", color = Rouge) }
                     }
@@ -319,8 +323,8 @@ fun EcranCottage(id: Int) {
                     libres.forEach { a ->
                         TextButton(onClick = {
                             val k = a.getInt("id").toString()
-                            saisies[k] = (saisies[k] ?: Saisie()).let { s -> s.copy(code = c, scanne = true, r = if (s.r.isEmpty()) "ok" else s.r, info = "✓ Nouveau code $c : il sera associé à cet extincteur") }
-                            filtreExt = a.texte("repere"); codeAAssocier = null
+                            codeAAssocier = null
+                            App.aller(Ecran.Extincteur(id, a.getInt("id"), c))   // le code sera associé à l'enregistrement du contrôle
                         }, modifier = Modifier.fillMaxWidth()) { Text("n°" + a.texte("repere") + " — " + a.texte("emplacement"), modifier = Modifier.fillMaxWidth()) }
                     }
                 }
@@ -333,7 +337,7 @@ fun EcranCottage(id: Int) {
 }
 
 @Composable
-private fun CarteAppareil(a: JSONObject?, contenu: @Composable () -> Unit) {
+internal fun CarteAppareil(a: JSONObject?, contenu: @Composable () -> Unit) {
     val etat = a?.texte("etat") ?: "jamais"
     val s = styleEtat(etat)
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Color.White, RoundedCornerShape(10.dp))) {
@@ -354,7 +358,7 @@ private fun CarteAppareil(a: JSONObject?, contenu: @Composable () -> Unit) {
 }
 
 @Composable
-private fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode: Boolean, bat: Boolean, change: (Saisie) -> Unit) {
+internal fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode: Boolean, bat: Boolean, change: (Saisie) -> Unit) {
     CarteAppareil(a) {
         if (a != null && a.texte("modele").isNotEmpty()) Discret("Type " + a.texte("modele"))
         Text(if (s.scanne) s.info else if (a != null && a.texte("code").isNotEmpty()) "Code ${a.texte("code")} — pas encore scanné" else "Pas encore de code-barres : le premier code scanné sera associé à cet extincteur",

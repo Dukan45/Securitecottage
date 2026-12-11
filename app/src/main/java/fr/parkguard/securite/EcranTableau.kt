@@ -101,7 +101,7 @@ fun EcranTableau(nfcDispo: Boolean) {
     LaunchedEffect(Unit) {
         Lecteurs.codes.collect { code ->
             val r = App.essayer { Api.appel("code", params = mapOf("code" to code.trim())) } ?: return@collect
-            if (r.optBoolean("ok")) { act.bip(true); App.aller(Ecran.Cottage(r.getInt("cottage_id"))) }
+            if (r.optBoolean("ok")) { act.bip(true); App.aller(if (r.texte("famille") == "batiment") Ecran.Extincteur(r.getInt("cottage_id"), r.getInt("appareil"), code.trim()) else Ecran.Cottage(r.getInt("cottage_id"))) }
             else { act.bip(false); App.message = "Le code $code n'est associé à aucun extincteur. Ouvre son " + (if (App.bat) "local" else "cottage") + " puis scanne-le pour l'associer." }
         }
     }
