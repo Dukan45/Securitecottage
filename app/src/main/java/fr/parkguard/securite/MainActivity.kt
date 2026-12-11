@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 sealed class Ecran {
     object Activation : Ecran()
     object Connexion : Ecran()
+    object Choix : Ecran()
     object Tableau : Ecran()
     data class Cottage(val id: Int) : Ecran()
     data class Historique(val cottage: String = "") : Ecran()
@@ -39,6 +40,9 @@ object App {
     val pile = mutableStateListOf<Ecran>()
     var message by mutableStateOf<String?>(null)
     var reglages by mutableStateOf<org.json.JSONObject?>(null)
+    /** Partie choisie après la connexion : « cottage » (DAAF + extincteurs des cottages) ou « batiment » (Factory, Dôme, annexes). */
+    var famille by mutableStateOf("")
+    val bat get() = famille == "batiment"
     val ecran: Ecran get() = pile.lastOrNull() ?: Ecran.Connexion
     fun aller(e: Ecran) { pile.add(e) }
     fun remplacer(e: Ecran) { pile.clear(); pile.add(e) }
@@ -70,7 +74,7 @@ class MainActivity : ComponentActivity() {
         nfc = NfcAdapter.getDefaultAdapter(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         pleinEcran()
-        if (App.pile.isEmpty()) App.remplacer(if (Api.jeton.isNotEmpty()) Ecran.Tableau else Ecran.Connexion)
+        if (App.pile.isEmpty()) App.remplacer(if (Api.jeton.isNotEmpty()) Ecran.Choix else Ecran.Connexion)
         setContent { Racine(nfcDispo = nfc != null, nfcActif = { nfc?.isEnabled == true }) }
     }
 
@@ -145,6 +149,7 @@ fun Racine(nfcDispo: Boolean, nfcActif: () -> Boolean) {
         when (val e = App.ecran) {
             Ecran.Activation -> EcranActivation()
             Ecran.Connexion -> EcranConnexion(nfcDispo, nfcActif)
+            Ecran.Choix -> EcranChoix()
             Ecran.Tableau -> EcranTableau(nfcDispo)
             is Ecran.Cottage -> EcranCottage(e.id)
             is Ecran.Historique -> EcranHistorique(e.cottage)

@@ -58,7 +58,8 @@ fun EcranConnexion(nfcDispo: Boolean, nfcActif: () -> Boolean) {
             act.bip(true)
             Api.jeton = r.getString("jeton"); Api.nom = r.texte("nom"); Api.role = r.texte("role")
             App.message = null
-            App.remplacer(Ecran.Tableau)
+            App.famille = ""
+            App.remplacer(Ecran.Choix)
         }
     }
     // badge présenté au téléphone

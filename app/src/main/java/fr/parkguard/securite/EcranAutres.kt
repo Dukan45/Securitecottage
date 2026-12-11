@@ -56,19 +56,19 @@ fun EcranHistorique(cottageInitial: String) {
     var recharge by remember { mutableIntStateOf(0) }
     LaunchedEffect(recharge) {
         liste = null
-        val p = mutableMapOf("au" to au, "cottage" to cottage.trim(), "resultat" to resultat)
+        val p = mutableMapOf("au" to au, "cottage" to cottage.trim(), "resultat" to resultat, "famille" to App.famille.ifEmpty { "cottage" })
         if (du.isNotEmpty()) p["du"] = du else if (cottage.isNotBlank()) p["du"] = "2000-01-01"
         App.essayer { Api.appel("historique", params = p) }?.let { r -> liste = r.getJSONArray("evenements").objets(); if (du.isEmpty()) du = r.texte("du") }
     }
     Column(Modifier.fillMaxSize()) {
-        Barre("Historique", retour = true)
+        Barre(if (App.bat) "Historique · bâtiments" else "Historique · cottages", retour = true)
         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ChampDate("Du", du, Modifier.weight(1f)) { du = it }
                 ChampDate("Au", au, Modifier.weight(1f)) { au = it }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(cottage, { cottage = it }, label = { Text("Cottage") }, singleLine = true, modifier = Modifier.width(120.dp))
+                OutlinedTextField(cottage, { cottage = it }, label = { Text(if (App.bat) "Local" else "Cottage") }, singleLine = true, modifier = Modifier.width(if (App.bat) 170.dp else 120.dp))
                 FilterChip(selected = resultat == "hs", onClick = { resultat = if (resultat == "hs") "" else "hs" }, label = { Text("HS seulement") })
                 Button(onClick = { recharge++ }) { Text("Afficher") }
             }
@@ -215,14 +215,15 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
     val modeles = App.reglages?.optJSONArray("modeles")?.let { m -> (0 until m.length()).map { m.getString(it) } } ?: emptyList()
     val vieDaaf = App.reglages?.optInt("vie_daaf", 10) ?: 10
     val estDaaf = a?.texte("type") == "daaf"
+    val estBat = fiche?.texte("famille") == "batiment"
     val champs = remember {
         mutableStateMapOf<String, String>().apply {
             when (type) {
                 "remplacement" -> { put("date", aujourdhui()); put("modele", modeles.firstOrNull() ?: ""); put("date_revision", aujourdhui()); put("date_pose", aujourdhui())
                     val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.YEAR, vieDaaf); put("date_fin", "%04d-%02d-%02d".format(c.get(1), c.get(2) + 1, c.get(5))) }
                 "revision" -> { put("date", a?.texte("date_revision") ?: ""); put("mes", a?.texte("date_pose") ?: "") }
-                "modif" -> a?.let { x -> listOf("emplacement", "code", "modele", "date_pose", "date_fin", "date_revision").forEach { put(it, x.texte(it)) } }
-                "ajout" -> { put("type", "daaf"); put("modele", modeles.firstOrNull() ?: "") }
+                "modif" -> a?.let { x -> listOf("repere", "emplacement", "code", "modele", "date_pose", "date_fin", "date_revision").forEach { put(it, x.texte(it)) } }
+                "ajout" -> if (estBat) put("type", "extincteur") else { put("type", "daaf"); put("modele", modeles.firstOrNull() ?: "") }
                 "cottage" -> fiche?.let { put("zone", it.texte("zone")); put("note", it.texte("note")); put("extincteur", it.texte("extincteur")) }
             }
         }
@@ -247,10 +248,12 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                     "revision" -> { date("date", "Dernier contrôle annuel"); Text("Passage de la société de maintenance, tous les ans.", fontSize = 12.sp)
                         date("mes", "Mise en service"); Text("Alerte de remplacement ${App.reglages?.optInt("vie_ext", 10) ?: 10} ans après.", fontSize = 12.sp)
                         texte("commentaire", "Société, n° de rapport…") }
-                    "modif" -> { texte("emplacement", "Emplacement"); if (estDaaf) modele(); texte("code", "Code-barres"); date("date_pose", if (estDaaf) "Posé le" else "Mise en service"); if (estDaaf) date("date_fin", "Péremption")
+                    "modif" -> { if (estBat) { texte("repere", "N° sur la fiche"); texte("modele", "Type (6L, 2kg…)") }
+                        texte("emplacement", if (estBat) "Localisation" else "Emplacement"); if (estDaaf) modele(); texte("code", "Code-barres"); date("date_pose", if (estDaaf) "Posé le" else "Mise en service"); if (estDaaf) date("date_fin", "Péremption")
                         if (!estDaaf) date("date_revision", "Dernier contrôle annuel") }
                     "retrait" -> { Text("L'historique est conservé."); texte("commentaire", "Raison") }
-                    "ajout" -> { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    "ajout" -> if (estBat) { texte("repere", "N° sur la fiche"); texte("emplacement", "Localisation"); texte("modele", "Type (6L, 2kg…)"); texte("code", "Code-barres")
+                        date("date_pose", "Mise en service"); date("date_revision", "Dernier contrôle annuel") } else { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(selected = champs["type"] == "daaf", onClick = { champs["type"] = "daaf" }, label = { Text("DAAF") })
                             FilterChip(selected = champs["type"] == "extincteur", onClick = { champs["type"] = "extincteur" }, label = { Text("Extincteur") }) }
                         texte("emplacement", "Emplacement")

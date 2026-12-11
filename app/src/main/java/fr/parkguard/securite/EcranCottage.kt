@@ -52,7 +52,11 @@ import org.json.JSONObject
 
 /** Ce que l'agent a saisi pour un appareil. */
 data class Saisie(val r: String = "", val c: String = "", val code: String = "", val daterev: String = "", val datemes: String = "",
-                  val present: Boolean = true, val plombe: Boolean = true, val pression: Boolean = true, val scanne: Boolean = false, val info: String = "")
+                  val present: Boolean = true, val plombe: Boolean = true, val pression: Boolean = true, val scanne: Boolean = false, val info: String = "",
+                  // bâtiments : les 6 points de la fiche de vérification
+                  val picto: Boolean = true, val datectl: Boolean = true, val fixation: Boolean = true, val etatGen: Boolean = true) {
+    fun nonConforme(bat: Boolean) = !present || !plombe || (if (bat) !picto || !datectl || !fixation || !etatGen else !pression)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,6 +72,8 @@ fun EcranCottage(id: Int) {
     var proposeTag by remember { mutableStateOf<String?>(null) }
     var proposeExt by remember { mutableStateOf<String?>(null) }
     var dialogue by remember { mutableStateOf<Pair<String, JSONObject?>?>(null) }   // (type, appareil)
+    var filtreExt by remember(id) { mutableStateOf("") }          // bâtiments : n° ou localisation de l'extincteur cherché
+    var codeAAssocier by remember(id) { mutableStateOf<String?>(null) }   // bâtiments : code inconnu, à associer à l'extincteur choisi
     var envoi by remember { mutableStateOf(false) }
     val exigeCode = App.reglages?.optBoolean("exiger_code", true) ?: true
 
@@ -108,15 +114,18 @@ fun EcranCottage(id: Int) {
         if (c.isEmpty()) return
         if (!fiche.optBoolean("present")) { act.bip(false); App.message = "Scanne d'abord le tag NFC du cottage."; return }
         val exts = fiche.getJSONArray("appareils").objets().filter { it.texte("type") == "extincteur" }
+        val bat = fiche.texte("famille") == "batiment"
         exts.firstOrNull { it.texte("code") == c }?.let { a ->
             val k = a.getInt("id").toString()
             act.bip(true)
-            saisies[k] = (saisies[k] ?: Saisie()).let { s -> s.copy(code = c, scanne = true, r = if (s.r.isEmpty()) "ok" else s.r, info = "✓ Code $c : c'est bien l'extincteur de ce cottage") }
+            saisies[k] = (saisies[k] ?: Saisie()).let { s -> s.copy(code = c, scanne = true, r = if (s.r.isEmpty()) "ok" else s.r, info = "✓ Code $c : c'est bien " + (if (bat) "l'extincteur n°" + a.texte("repere") else "l'extincteur de ce cottage")) }
+            if (bat) filtreExt = a.texte("repere")
             return
         }
         portee.launch {
             val r = App.essayer { Api.appel("code", params = mapOf("code" to c)) }
-            if (r != null && r.optBoolean("ok")) { act.bip(false); App.message = "Le code $c est celui d'un extincteur du cottage ${r.texte("cottage")} : ce n'est pas le bon extincteur, ou il a été déplacé."; return@launch }
+            if (r != null && r.optBoolean("ok")) { act.bip(false); App.message = "Le code $c est celui d'un extincteur " + (if (bat) "de « ${r.texte("cottage")} »" else "du cottage ${r.texte("cottage")}") + " : ce n'est pas le bon extincteur, ou il a été déplacé."; return@launch }
+            if (bat) { act.bip(true); codeAAssocier = c; return@launch }   // plusieurs extincteurs dans le local : l'agent choisit lequel
             val libre = exts.firstOrNull { it.texte("code").isEmpty() && saisies[it.getInt("id").toString()]?.scanne != true }
             if (libre != null) {
                 val k = libre.getInt("id").toString()
@@ -129,7 +138,7 @@ fun EcranCottage(id: Int) {
 
     val fiche = f
     Column(Modifier.fillMaxSize()) {
-        Barre("Cottage " + (fiche?.texte("numero") ?: ""), retour = true) {
+        Barre((if (fiche?.texte("famille") == "batiment") "" else "Cottage ") + (fiche?.texte("numero") ?: ""), retour = true) {
             TextButton(onClick = { App.aller(Ecran.Historique(fiche?.texte("numero") ?: "")) }) { Text("Historique", color = Color.White) }
         }
         if (fiche == null) { Chargement(); return@Column }
@@ -138,14 +147,15 @@ fun EcranCottage(id: Int) {
         val exts = apps.filter { it.texte("type") == "extincteur" }
         val present = fiche.optBoolean("present")
         val actif = present && !App.lecture
+        val bat = fiche.texte("famille") == "batiment"
 
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pastille(fiche.texte("etat"))
-                Discret(listOfNotNull(fiche.texte("zone").takeIf { it.isNotEmpty() }?.let { "Zone $it" },                     fiche.texte("note").takeIf { it.isNotEmpty() }).joinToString(" · "))
+                Discret(listOfNotNull(fiche.texte("zone").takeIf { it.isNotEmpty() }?.let { if (bat) it else "Zone $it" }, if (bat) "${exts.size} extincteurs" else null,                     fiche.texte("note").takeIf { it.isNotEmpty() }).joinToString(" · "))
             }
-            // bandeau du tag NFC
-            if (!App.lecture) {
+            // bandeau du tag NFC (cottages)
+            if (!App.lecture && !bat) {
                 val (bord, fond) = when { !fiche.optBoolean("tag") -> Color(0xFFC9CED6) to Color.White; present -> Vert to VertF; else -> Orange to Color(0xFFFFF6F0) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).border(2.dp, bord, RoundedCornerShape(10.dp)).background(fond, RoundedCornerShape(10.dp)).padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -163,11 +173,11 @@ fun EcranCottage(id: Int) {
             }
 
             // ------------------------------------------------ DAAF
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!bat) Row(verticalAlignment = Alignment.CenterVertically) {
                 Titre("DAAF"); Spacer(Modifier.weight(1f))
                 if (actif && daafs.isNotEmpty()) OutlinedButton(onClick = { daafs.forEach { a -> val k = a.getInt("id").toString(); saisies[k] = (saisies[k] ?: Saisie()).copy(r = "ok") } }) { Text("Tous les DAAF OK") }
             }
-            if (daafs.isEmpty()) Discret("Aucun DAAF enregistré dans ce cottage.")
+            if (daafs.isEmpty() && !bat) Discret("Aucun DAAF enregistré dans ce cottage.")
             daafs.forEach { a ->
                 val k = a.getInt("id").toString(); val s = saisies[k] ?: Saisie()
                 CarteAppareil(a) {
@@ -189,17 +199,28 @@ fun EcranCottage(id: Int) {
                         .addOnFailureListener { App.message = "Appareil photo indisponible pour lire le code." }
                 }) { Text("📷 Photo") }
             }
-            exts.forEach { a ->
-                val k = a.getInt("id").toString(); val s = saisies[k] ?: Saisie()
-                BlocExtincteur(a, s, actif, exigeCode) { saisies[k] = it }
+            val filtre = filtreExt.trim()
+            if (bat) {
+                OutlinedTextField(filtreExt, { filtreExt = it }, label = { Text("N° ou localisation de l'extincteur") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = { if (filtreExt.isNotEmpty()) TextButton(onClick = { filtreExt = "" }) { Text("Tous") } })
+                Discret("Scanne un extincteur : il s'affiche seul. Les extincteurs déjà saisis restent visibles.")
             }
+            val visibles = if (!bat || filtre.isEmpty()) exts else exts.filter { a ->
+                a.texte("repere").equals(filtre, true) || a.texte("emplacement").contains(filtre, true) || (saisies[a.getInt("id").toString()]?.r ?: "").isNotEmpty()
+            }
+            visibles.forEach { a ->
+                val k = a.getInt("id").toString(); val s = saisies[k] ?: Saisie()
+                BlocExtincteur(a, s, actif, exigeCode, bat) { saisies[k] = it }
+            }
+            if (bat && visibles.isEmpty()) Discret("Aucun extincteur « $filtre » dans ce local.")
             nouveau?.let { s ->
-                BlocExtincteur(null, s, actif, exigeCode) { nouveau = it }
+                BlocExtincteur(null, s, actif, exigeCode, bat) { nouveau = it }
                 TextButton(onClick = { nouveau = null }) { Text("Ne pas ajouter cet extincteur") }
             }
 
-            // ------------------------------------------------ points du cottage
+            // ------------------------------------------------ points du cottage (pas pour les bâtiments)
             if (!App.lecture) {
+                if (!bat) {
                 Titre("Points du cottage")
                 val avant = fiche.optJSONObject("derniere_visite") ?: JSONObject()
                 val defs = App.reglages?.optJSONArray("points")?.objets() ?: emptyList()
@@ -218,12 +239,15 @@ fun EcranCottage(id: Int) {
                     OutlinedTextField(points["actions"] ?: "", { points["actions"] = it.take(500) }, label = { Text("Actions menées si anomalie") }, enabled = actif, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(points["commentaire"] ?: "", { points["commentaire"] = it.take(500) }, label = { Text("Commentaires") }, enabled = actif, modifier = Modifier.fillMaxWidth())
                 }
+                }
                 Button(enabled = actif && !envoi, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).height(54.dp), onClick = envoyer@{
                     val liste = JSONArray()
                     fun ajoute(cle: String, s: Saisie) {
                         if (s.r.isEmpty()) return
-                        liste.put(JSONObject().put("id", cle).put("r", s.r).put("c", s.c).put("code", s.code).put("daterev", s.daterev).put("datemes", s.datemes)
-                            .put("present", s.present).put("plombe", s.plombe).put("pression", s.pression))
+                        val o = JSONObject().put("id", cle).put("r", s.r).put("c", s.c).put("code", s.code).put("daterev", s.daterev).put("datemes", s.datemes)
+                            .put("present", s.present).put("plombe", s.plombe)
+                        if (bat) o.put("picto", s.picto).put("datectl", s.datectl).put("fixation", s.fixation).put("etat_gen", s.etatGen) else o.put("pression", s.pression)
+                        liste.put(o)
                     }
                     apps.forEach { a -> saisies[a.getInt("id").toString()]?.let { ajoute(a.getInt("id").toString(), it) } }
                     nouveau?.let { ajoute("new", it) }
@@ -237,7 +261,7 @@ fun EcranCottage(id: Int) {
                             val err = r.optJSONArray("erreurs")?.let { e -> (0 until e.length()).map { e.getString(it) } } ?: emptyList()
                             act.bip(err.isEmpty())
                             App.message = (listOf(r.texte("message")) + err + listOf(r.texte("alerte"))).filter { it.isNotEmpty() }.joinToString("\n")
-                            if (r.optInt("enregistres") > 0) { saisies.clear(); points.clear(); nouveau = null; recharge++ }
+                            if (r.optInt("enregistres") > 0) { saisies.clear(); points.clear(); nouveau = null; filtreExt = ""; recharge++ }
                         }
                     }
                 }) { Text(if (envoi) "Envoi…" else "Enregistrer le contrôle", fontSize = 16.sp) }
@@ -245,7 +269,7 @@ fun EcranCottage(id: Int) {
 
             // ------------------------------------------------ changement, informations
             Titre("Changement et informations")
-            apps.forEach { a ->
+            (if (bat) visibles else apps).forEach { a ->
                 Carte {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(a.texte("nom"), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Pastille(a.texte("etat"))
@@ -261,9 +285,9 @@ fun EcranCottage(id: Int) {
             }
             if (App.admin) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { dialogue = "ajout" to null }) { Text("Ajouter un appareil") }
-                OutlinedButton(onClick = { dialogue = "cottage" to null }) { Text("Zone, note, extincteur") }
+                if (!bat) OutlinedButton(onClick = { dialogue = "cottage" to null }) { Text("Zone, note, extincteur") }
                 if (fiche.optBoolean("tag")) TextButton(onClick = { dialogue = "retirer_tag" to null }) { Text("Retirer le tag", color = Rouge) }
-                TextButton(onClick = { dialogue = "retirer_cottage" to null }) { Text("Retirer ce cottage", color = Rouge) }
+                TextButton(onClick = { dialogue = "retirer_cottage" to null }) { Text(if (bat) "Retirer ce local" else "Retirer ce cottage", color = Rouge) }
             }
 
             // ------------------------------------------------ historique récent
@@ -285,6 +309,23 @@ fun EcranCottage(id: Int) {
             text = { Text("Le code $c ne correspond à aucun extincteur connu. L'ajouter comme extincteur de ce cottage ?") },
             confirmButton = { Button(onClick = { proposeExt = null; act.bip(true); nouveau = Saisie(r = "ok", code = c, scanne = true, info = "✓ Code $c : nouvel extincteur") }) { Text("Ajouter") } },
             dismissButton = { TextButton(onClick = { proposeExt = null }) { Text("Ignorer") } })
+    }
+    codeAAssocier?.let { c ->
+        val libres = fiche?.getJSONArray("appareils")?.objets()?.filter { it.texte("type") == "extincteur" && it.texte("code").isEmpty() && saisies[it.getInt("id").toString()]?.scanne != true } ?: emptyList()
+        AlertDialog(onDismissRequest = { codeAAssocier = null }, title = { Text("Nouveau code $c") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(if (libres.isEmpty()) "Tous les extincteurs de ce local ont déjà un code. Préviens le responsable." else "Quel extincteur porte ce code ?")
+                    libres.forEach { a ->
+                        TextButton(onClick = {
+                            val k = a.getInt("id").toString()
+                            saisies[k] = (saisies[k] ?: Saisie()).let { s -> s.copy(code = c, scanne = true, r = if (s.r.isEmpty()) "ok" else s.r, info = "✓ Nouveau code $c : il sera associé à cet extincteur") }
+                            filtreExt = a.texte("repere"); codeAAssocier = null
+                        }, modifier = Modifier.fillMaxWidth()) { Text("n°" + a.texte("repere") + " — " + a.texte("emplacement"), modifier = Modifier.fillMaxWidth()) }
+                    }
+                }
+            },
+            confirmButton = {}, dismissButton = { TextButton(onClick = { codeAAssocier = null }) { Text("Annuler") } })
     }
     dialogue?.let { (type, a) ->
         DialogueGestion(type, a, id, fiche) { msg -> dialogue = null; if (msg != null) { App.message = msg; recharge++ } }
@@ -313,8 +354,9 @@ private fun CarteAppareil(a: JSONObject?, contenu: @Composable () -> Unit) {
 }
 
 @Composable
-private fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode: Boolean, change: (Saisie) -> Unit) {
+private fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode: Boolean, bat: Boolean, change: (Saisie) -> Unit) {
     CarteAppareil(a) {
+        if (a != null && a.texte("modele").isNotEmpty()) Discret("Type " + a.texte("modele"))
         Text(if (s.scanne) s.info else if (a != null && a.texte("code").isNotEmpty()) "Code ${a.texte("code")} — pas encore scanné" else "Pas encore de code-barres : le premier code scanné sera associé à cet extincteur",
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (s.scanne) Vert else Doux)
         if (a != null) {
@@ -327,13 +369,20 @@ private fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode:
         if (App.lecture) return@CarteAppareil
         ChampDate("Dernier contrôle annuel (étiquette)", s.daterev, Modifier.fillMaxWidth()) { change(s.copy(daterev = it)) }
         if (a == null || a.texte("date_pose").isEmpty()) ChampDate("Mise en service", s.datemes, Modifier.fillMaxWidth()) { change(s.copy(datemes = it)) }
-        for ((lib, v, maj) in listOf(Triple("Présent et accessible", s.present) { b: Boolean -> s.copy(present = b) },
-                                       Triple("Goupille et plomb", s.plombe) { b: Boolean -> s.copy(plombe = b) },
-                                       Triple("Aiguille dans le vert", s.pression) { b: Boolean -> s.copy(pression = b) })) {
+        val cases = if (bat) listOf(Triple("Présence", s.present) { b: Boolean -> s.copy(present = b) },
+                                    Triple("Pictogramme", s.picto) { b: Boolean -> s.copy(picto = b) },
+                                    Triple("Plombage", s.plombe) { b: Boolean -> s.copy(plombe = b) },
+                                    Triple("Date de contrôle", s.datectl) { b: Boolean -> s.copy(datectl = b) },
+                                    Triple("Fixation murale", s.fixation) { b: Boolean -> s.copy(fixation = b) },
+                                    Triple("État général", s.etatGen) { b: Boolean -> s.copy(etatGen = b) })
+                    else listOf(Triple("Présent et accessible", s.present) { b: Boolean -> s.copy(present = b) },
+                                Triple("Goupille et plomb", s.plombe) { b: Boolean -> s.copy(plombe = b) },
+                                Triple("Aiguille dans le vert", s.pression) { b: Boolean -> s.copy(pression = b) })
+        for ((lib, v, maj) in cases) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = actif) {
-                val n = maj(!v); change(if (!n.present || !n.plombe || !n.pression) n.copy(r = "hs") else n)
+                val n = maj(!v); change(if (n.nonConforme(bat)) n.copy(r = "hs") else n)
             }) {
-                Checkbox(checked = v, enabled = actif, onCheckedChange = { b -> val n = maj(b); change(if (!n.present || !n.plombe || !n.pression) n.copy(r = "hs") else n) })
+                Checkbox(checked = v, enabled = actif, onCheckedChange = { b -> val n = maj(b); change(if (n.nonConforme(bat)) n.copy(r = "hs") else n) })
                 Text(lib)
             }
         }
@@ -364,7 +413,7 @@ fun LigneEvenement(e: JSONObject, avecCottage: Boolean) {
     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(Color.White, RoundedCornerShape(8.dp)).padding(10.dp)
         .let { if (avecCottage) it.clickable { App.aller(Ecran.Cottage(e.getInt("cottage_id"))) } else it }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(dateFr(e.texte("quand"), true) + (if (avecCottage) "  ·  cottage " + e.texte("cottage") else ""), fontSize = 12.sp, color = Doux, modifier = Modifier.weight(1f))
+            Text(dateFr(e.texte("quand"), true) + (if (!avecCottage) "" else if (App.bat) "  ·  " + e.texte("lieu") else "  ·  cottage " + e.texte("cottage")), fontSize = 12.sp, color = Doux, modifier = Modifier.weight(1f))
             when (e.texte("resultat")) { "ok" -> Pastille("ok", "OK"); "hs" -> Pastille("retard", "HS") }
         }
         Text(listOf(e.texte("type"), e.texte("appareil")).filter { it.isNotEmpty() }.joinToString(" — "), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
