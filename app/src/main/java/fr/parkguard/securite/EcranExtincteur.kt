@@ -98,7 +98,7 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
                 val lignes = listOf(
                     (if (res) "Où" else if (bat) "Local" else "Cottage") to if (res) "📦 En réserve" else (f.texte("numero") + (f.texte("zone").takeIf { it.isNotEmpty() }?.let { if (bat) " · $it" else " · zone $it" } ?: "")),
                     "N° sur la fiche" to a.texte("repere"),
-                    "Type" to a.texte("modele"),
+                    "Type" to genreExt(a).ifEmpty { "à préciser (📅 Type et dates)" },
                     "Code-barres" to a.texte("code").ifEmpty { "pas encore associé" },
                     "Mise en service" to (if (a.texte("date_pose").isEmpty()) "à renseigner" else dateFr(a.texte("date_pose"))),
                     "À remplacer avant" to dateFr(a.texte("remplacer_le")).takeIf { a.texte("remplacer_le").isNotEmpty() }.orEmpty(),
@@ -118,7 +118,7 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
             if (res) {
                 Discret("Pour le mettre en place : ouvre l'extincteur qu'il remplace, « Extincteur changé », puis scanne ce code. Pour un nouvel emplacement : « Ajouter » dans le local (responsable) avec ce code.")
                 if (!App.lecture) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    OutlinedButton(onClick = { dialogue = "revision" }) { Text("📅 Dates") }
+                    OutlinedButton(onClick = { dialogue = "revision" }) { Text("📅 Type et dates") }
                     if (App.admin) OutlinedButton(onClick = { dialogue = "modif" }) { Text("Corriger") }
                     if (App.admin) TextButton(onClick = { dialogue = "retrait" }) { Text("Sortir (rebut)", color = Rouge) }
                 }
@@ -143,7 +143,7 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
                 }) { Text(if (envoi) "Envoi…" else "Enregistrer le contrôle", fontSize = 16.sp) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = { dialogue = "remplacement" }) { Text("Extincteur changé") }
-                    OutlinedButton(onClick = { dialogue = "revision" }) { Text("📅 Dates") }
+                    OutlinedButton(onClick = { dialogue = "revision" }) { Text("📅 Type et dates") }
                     if (App.admin) OutlinedButton(onClick = { dialogue = "modif" }) { Text("Corriger") }
                     if (App.admin) OutlinedButton(onClick = { dialogue = "vers_reserve" }) { Text("↩ Réserve") }
                     if (App.admin) TextButton(onClick = { dialogue = "retrait" }) { Text("Retirer", color = Rouge) }

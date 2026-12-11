@@ -225,14 +225,14 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
             when (type) {
                 "remplacement" -> { put("date", aujourdhui()); put("modele", modeles.firstOrNull() ?: ""); put("date_revision", aujourdhui()); put("date_pose", aujourdhui())
                     val c = java.util.Calendar.getInstance(); c.add(java.util.Calendar.YEAR, vieDaaf); put("date_fin", "%04d-%02d-%02d".format(c.get(1), c.get(2) + 1, c.get(5))) }
-                "revision" -> { put("date", a?.texte("date_revision") ?: ""); put("mes", a?.texte("date_pose") ?: "") }
-                "modif" -> a?.let { x -> listOf("repere", "emplacement", "code", "modele", "date_pose", "date_fin", "date_revision").forEach { put(it, x.texte(it)) } }
+                "revision" -> { put("date", a?.texte("date_revision") ?: ""); put("mes", a?.texte("date_pose") ?: ""); put("agent", a?.texte("agent") ?: ""); put("modele", a?.texte("modele") ?: "") }
+                "modif" -> a?.let { x -> listOf("repere", "emplacement", "code", "modele", "agent", "date_pose", "date_fin", "date_revision").forEach { put(it, x.texte(it)) } }
                 "ajout" -> if (estBat) put("type", "extincteur") else { put("type", "daaf"); put("modele", modeles.firstOrNull() ?: "") }
                 "cottage" -> fiche?.let { put("zone", it.texte("zone")); put("note", it.texte("note")); put("extincteur", it.texte("extincteur")) }
             }
         }
     }
-    val titres = mapOf("remplacement" to (if (estDaaf) "DAAF changé" else "Extincteur changé"), "revision" to "Dates", "modif" to "Corriger les informations",
+    val titres = mapOf("remplacement" to (if (estDaaf) "DAAF changé" else "Extincteur changé"), "revision" to "Type et dates", "modif" to "Corriger les informations",
         "retrait" to "Retirer cet appareil ?", "vers_reserve" to "Remettre en réserve ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?", "retirer_cottage" to "Retirer ce cottage ?")
     val action = mapOf("remplacement" to "remplacement", "revision" to "revision", "modif" to "appareil_modif", "retrait" to "appareil_retrait", "vers_reserve" to "vers_reserve",
         "ajout" to "appareil_ajout", "cottage" to "cottage_modif", "retirer_tag" to "retirer_tag", "retirer_cottage" to "cottage_retrait")[type]!!
@@ -249,20 +249,22 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                 when (type) {
                     "remplacement" -> { date("date", "Changé le"); if (estDaaf) { modele(); date("date_fin", "Péremption du nouveau DAAF") } else { date("date_pose", "Mise en service du nouvel extincteur"); date("date_revision", "Dernier contrôle annuel"); texte("code", "Code-barres du nouvel extincteur") }
                         texte("commentaire", "Commentaire") }
-                    "revision" -> { date("date", "Dernier contrôle annuel"); Text("Passage de la société de maintenance, tous les ans.", fontSize = 12.sp)
+                    "revision" -> { ChoixType(champs["agent"] ?: "", champs["modele"] ?: "") { ag, m -> champs["agent"] = ag; champs["modele"] = m }
+                        date("date", "Dernier contrôle annuel"); Text("Passage de la société de maintenance, tous les ans.", fontSize = 12.sp)
                         date("mes", "Mise en service"); Text("Alerte de remplacement ${App.reglages?.optInt("vie_ext", 10) ?: 10} ans après.", fontSize = 12.sp)
                         texte("commentaire", "Société, n° de rapport…") }
-                    "modif" -> { if (estBat) { texte("repere", "N° sur la fiche"); texte("modele", "Type (6L, 2kg…)") }
+                    "modif" -> { if (estBat) texte("repere", "N° sur la fiche")
+                        if (!estDaaf) ChoixType(champs["agent"] ?: "", champs["modele"] ?: "") { ag, m -> champs["agent"] = ag; champs["modele"] = m }
                         texte("emplacement", if (estBat) "Localisation" else "Emplacement"); if (estDaaf) modele(); texte("code", "Code-barres"); date("date_pose", if (estDaaf) "Posé le" else "Mise en service"); if (estDaaf) date("date_fin", "Péremption")
                         if (!estDaaf) date("date_revision", "Dernier contrôle annuel") }
                     "retrait" -> { Text("L'historique est conservé."); texte("commentaire", "Raison") }
                     "vers_reserve" -> { Text("Il quitte cet emplacement et retourne en réserve, avec son code, ses dates et son historique."); texte("commentaire", "Raison") }
-                    "ajout" -> if (estBat) { texte("repere", "N° sur la fiche"); texte("emplacement", "Localisation"); texte("modele", "Type (6L, 2kg…)"); texte("code", "Code-barres"); Text("Un code de la réserve : l'extincteur de la réserve est placé ici (il garde ses dates).", fontSize = 12.sp)
+                    "ajout" -> if (estBat) { texte("repere", "N° sur la fiche"); texte("emplacement", "Localisation"); ChoixType(champs["agent"] ?: "", champs["modele"] ?: "") { ag, m -> champs["agent"] = ag; champs["modele"] = m }; texte("code", "Code-barres"); Text("Un code de la réserve : l'extincteur de la réserve est placé ici (il garde ses dates).", fontSize = 12.sp)
                         date("date_pose", "Mise en service"); date("date_revision", "Dernier contrôle annuel") } else { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(selected = champs["type"] == "daaf", onClick = { champs["type"] = "daaf" }, label = { Text("DAAF") })
                             FilterChip(selected = champs["type"] == "extincteur", onClick = { champs["type"] = "extincteur" }, label = { Text("Extincteur") }) }
                         texte("emplacement", "Emplacement")
-                        if (champs["type"] == "daaf") { modele(); date("date_fin", "Péremption") } else { texte("code", "Code-barres"); date("date_pose", "Mise en service"); date("date_revision", "Dernier contrôle annuel") } }
+                        if (champs["type"] == "daaf") { modele(); date("date_fin", "Péremption") } else { ChoixType(champs["agent"] ?: "", champs["modele"] ?: "") { ag, m -> champs["agent"] = ag; champs["modele"] = m }; texte("code", "Code-barres"); date("date_pose", "Mise en service"); date("date_revision", "Dernier contrôle annuel") } }
                     "cottage" -> { texte("zone", "Zone"); texte("note", "Note")
                         Text("Extincteur :")
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("" to "Selon appareils", "non" to "Aucun", "na" to "NA").forEach { (k, l) ->
@@ -280,7 +282,8 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                 if (type == "revision") {   // n'envoyer que les dates changées
                     if (champs["date"] == a?.texte("date_revision")) o.remove("date")
                     if (champs["mes"] == a?.texte("date_pose")) o.remove("mes")
-                    if (!o.has("date") && !o.has("mes")) { App.message = "Aucune date modifiée."; return@Button }
+                    if (champs["agent"] == a?.texte("agent") && champs["modele"] == a?.texte("modele")) { o.remove("agent"); o.remove("modele") }
+                    if (!o.has("date") && !o.has("mes") && !o.has("agent")) { App.message = "Rien de modifié."; return@Button }
                 }
                 portee.launch { App.essayer { Api.appel(action, o) }?.let { fini(it.texte("message").ifEmpty { "Enregistré." }); if (type == "retirer_cottage") App.retour() } }
             }) { Text(if (type.startsWith("retir")) "Retirer" else "Enregistrer") }
@@ -298,6 +301,7 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
     var code by remember { mutableStateOf("") }
     var depuis by remember { mutableStateOf(0) }   // id de l'extincteur de la réserve, 0 = neuf
     var modele by remember { mutableStateOf(a.texte("modele")) }
+    var agent by remember { mutableStateOf(a.texte("agent")) }
     var mes by remember { mutableStateOf(aujourdhui()) }
     var rev by remember { mutableStateOf(aujourdhui()) }
     var ancien by remember { mutableStateOf("reserve") }
@@ -325,12 +329,12 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
                     Column { Text(titre, fontSize = 14.sp, fontWeight = FontWeight.SemiBold); if (sous.isNotEmpty()) Text(sous, fontSize = 12.sp, color = Doux) }
                 }
                 if (r == null) Text("Chargement de la réserve…", fontSize = 12.sp, color = Doux)
-                else r.forEach { x -> option(x.getInt("id"), "📦 " + x.texte("code").ifEmpty { "sans code" } + (x.texte("modele").takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+                else r.forEach { x -> option(x.getInt("id"), "📦 " + x.texte("code").ifEmpty { "sans code" } + (genreExt(x).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                     listOfNotNull(x.texte("date_pose").takeIf { it.isNotEmpty() }?.let { "mis en service " + dateFr(it) },
                         x.optJSONArray("raisons")?.optJSONObject(0)?.texte("texte")).joinToString(" · ")) }
                 option(0, "Neuf, pas encore enregistré", "")
                 if (depuis == 0) {
-                    OutlinedTextField(modele, { modele = it.take(60) }, label = { Text("Type (6L, 2kg…)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    ChoixType(agent, modele) { ag, m -> agent = ag; modele = m }
                     ChampDate("Mise en service", mes, Modifier.fillMaxWidth()) { mes = it }
                     ChampDate("Dernier contrôle annuel", rev, Modifier.fillMaxWidth()) { rev = it }
                 }
@@ -345,7 +349,7 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
         confirmButton = {
             Button(enabled = !envoi, onClick = {
                 val o = JSONObject().put("id", cottage).put("appareil", a.getInt("id")).put("date", date).put("ancien", ancien).put("commentaire", commentaire)
-                if (depuis != 0) o.put("depuis", depuis) else o.put("code", code).put("modele", modele).put("date_pose", mes).put("date_revision", rev)
+                if (depuis != 0) o.put("depuis", depuis) else o.put("code", code).put("agent", agent).put("modele", modele).put("date_pose", mes).put("date_revision", rev)
                 envoi = true
                 portee.launch { val x = App.essayer { Api.appel("remplacement", o) }; envoi = false; x?.let { fini(it.texte("message").ifEmpty { "Enregistré." }) } }
             }) { Text("Enregistrer") }

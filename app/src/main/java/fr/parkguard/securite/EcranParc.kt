@@ -51,6 +51,7 @@ fun EcranParc() {
     var recharge by remember { mutableIntStateOf(0) }
     var vue by rememberSaveable { mutableStateOf("reserve") }
     var texte by rememberSaveable { mutableStateOf("") }
+    var agentF by rememberSaveable { mutableStateOf("") }
     var ajout by remember { mutableStateOf<String?>(null) }   // code à ajouter à la réserve
     val garde = remember { mutableStateMapOf<String, String>() }   // type et dates gardés d'un ajout au suivant
 
@@ -75,8 +76,8 @@ fun EcranParc() {
         val nRes = tous.count { it.texte("famille") == "reserve" }
         val t = texte.trim()
         val liste = tous.filter { x ->
-            (vue == "" || (vue == "reserve") == (x.texte("famille") == "reserve")) &&
-            (t.isEmpty() || listOf("code", "modele", "lieu", "nom").any { x.texte(it).contains(t, ignoreCase = true) })
+            (vue == "" || (vue == "reserve") == (x.texte("famille") == "reserve")) && (agentF.isEmpty() || x.texte("agent") == agentF) &&
+            (t.isEmpty() || listOf("code", "genre", "lieu", "nom").any { x.texte(it).contains(t, ignoreCase = true) })
         }
         Column(Modifier.padding(horizontal = 10.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp).border(2.dp, Orange, RoundedCornerShape(10.dp)).background(Color(0xFFFFF6F0), RoundedCornerShape(10.dp)).padding(10.dp),
@@ -97,6 +98,9 @@ fun EcranParc() {
                 FilterChip(selected = vue == "place", onClick = { vue = "place" }, label = { Text("En place  ${tous.size - nRes}") })
                 FilterChip(selected = vue == "", onClick = { vue = "" }, label = { Text("Tous  ${tous.size}") })
             }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                typesExt().forEach { (k, l, _) -> FilterChip(selected = agentF == k, onClick = { agentF = if (agentF == k) "" else k }, label = { Text("$l  " + tous.count { it.texte("agent") == k }) }) }
+            }
             if (App.admin) OutlinedButton(onClick = { ajout = "" }, modifier = Modifier.fillMaxWidth()) { Text("+ Ajouter à la réserve") }
             if (liste.isEmpty()) Discret(if (vue == "reserve" && nRes == 0) "La réserve est vide." + (if (App.admin) " Scanne un extincteur pour l'ajouter." else "") else "Aucun extincteur.")
         }
@@ -113,7 +117,7 @@ private fun LigneParc(x: JSONObject) {
     Column(Modifier.padding(vertical = 3.dp).fillMaxWidth().background(Color.White, RoundedCornerShape(8.dp)).border(1.dp, Color(0xFFE2E5EA), RoundedCornerShape(8.dp))
         .clickable { App.aller(Ecran.Extincteur(x.getInt("cottage_id"), x.getInt("id"))) }.padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(x.texte("code").ifEmpty { "sans code" } + (x.texte("modele").takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: ""), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(x.texte("code").ifEmpty { "sans code" } + (genreExt(x).takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: ""), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (x.optBoolean("hs")) Pastille("retard", "HS") else Pastille(x.texte("etat"))
         }
         Text(if (res) "📦 En réserve" else x.texte("lieu") + (x.texte("repere").takeIf { it.isNotEmpty() }?.let { " · n°$it" } ?: "") + (x.texte("emplacement").takeIf { it.isNotEmpty() }?.let { " — $it" } ?: ""), fontSize = 14.sp)
@@ -129,6 +133,7 @@ private fun DialogueAjoutReserve(codeInitial: String, reserve: Int, garde: Mutab
     val portee = rememberCoroutineScope()
     var code by remember { mutableStateOf(codeInitial) }
     var modele by remember { mutableStateOf(garde["modele"] ?: "") }
+    var agent by remember { mutableStateOf(garde["agent"] ?: "") }
     var mes by remember { mutableStateOf(garde["date_pose"] ?: "") }
     var rev by remember { mutableStateOf(garde["date_revision"] ?: "") }
     var envoi by remember { mutableStateOf(false) }
@@ -137,8 +142,7 @@ private fun DialogueAjoutReserve(codeInitial: String, reserve: Int, garde: Mutab
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(code, { code = it.take(60) }, label = { Text("Code-barres") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(modele, { modele = it.take(60) }, label = { Text("Type (6L, 2kg CO2…)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("6L", "9L", "2kg CO2", "6kg").forEach { m -> FilterChip(selected = modele == m, onClick = { modele = m }, label = { Text(m) }) } }
+                ChoixType(agent, modele) { ag, m -> agent = ag; modele = m }
                 ChampDate("Mise en service", mes, Modifier.fillMaxWidth()) { mes = it }
                 ChampDate("Dernier contrôle annuel", rev, Modifier.fillMaxWidth()) { rev = it }
                 Discret("Le type et les dates restent remplis pour l'extincteur suivant.")
@@ -148,9 +152,9 @@ private fun DialogueAjoutReserve(codeInitial: String, reserve: Int, garde: Mutab
             Button(enabled = !envoi && code.isNotBlank(), onClick = {
                 envoi = true
                 portee.launch {
-                    val r = App.essayer { Api.appel("appareil_ajout", JSONObject().put("id", reserve).put("code", code.trim()).put("modele", modele).put("date_pose", mes).put("date_revision", rev)) }
+                    val r = App.essayer { Api.appel("appareil_ajout", JSONObject().put("id", reserve).put("code", code.trim()).put("agent", agent).put("modele", modele).put("date_pose", mes).put("date_revision", rev)) }
                     envoi = false
-                    if (r != null) { garde["modele"] = modele; garde["date_pose"] = mes; garde["date_revision"] = rev; fini(r.texte("message").ifEmpty { "Ajouté." }) }
+                    if (r != null) { garde["modele"] = modele; garde["agent"] = agent; garde["date_pose"] = mes; garde["date_revision"] = rev; fini(r.texte("message").ifEmpty { "Ajouté." }) }
                 }
             }) { Text("Ajouter") }
         },

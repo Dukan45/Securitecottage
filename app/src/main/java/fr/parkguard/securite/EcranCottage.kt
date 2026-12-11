@@ -281,10 +281,10 @@ fun EcranCottage(id: Int) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(a.texte("nom"), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Pastille(a.texte("etat"))
                     }
-                    Discret(if (a.texte("type") == "daaf") a.texte("modele") else if (a.texte("code").isEmpty()) "sans code-barres" else "code " + a.texte("code"))
+                    Discret(if (a.texte("type") == "daaf") a.texte("modele") else listOf(genreExt(a), if (a.texte("code").isEmpty()) "sans code-barres" else "code " + a.texte("code")).filter { it.isNotEmpty() }.joinToString(" · "))
                     if (!App.lecture) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { dialogue = "remplacement" to a }) { Text(if (a.texte("type") == "daaf") "DAAF changé" else "Extincteur changé") }
-                        if (a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "revision" to a }) { Text("📅 Dates") }
+                        if (a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "revision" to a }) { Text("📅 Type et dates") }
                         if (bat) OutlinedButton(onClick = { App.aller(Ecran.Extincteur(id, a.getInt("id"))) }) { Text("Fiche") }
                         if (App.admin) OutlinedButton(onClick = { dialogue = "modif" to a }) { Text("Corriger") }
                         if (App.admin && a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "vers_reserve" to a }) { Text("↩ Réserve") }
@@ -365,7 +365,7 @@ internal fun CarteAppareil(a: JSONObject?, contenu: @Composable () -> Unit) {
 @Composable
 internal fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode: Boolean, bat: Boolean, change: (Saisie) -> Unit) {
     CarteAppareil(a) {
-        if (a != null && a.texte("modele").isNotEmpty()) Discret("Type " + a.texte("modele"))
+        if (a != null && genreExt(a).isNotEmpty()) Discret(genreExt(a))
         Text(if (s.scanne) s.info else if (a != null && a.texte("code").isNotEmpty()) "Code ${a.texte("code")} — pas encore scanné" else "Pas encore de code-barres : le premier code scanné sera associé à cet extincteur",
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (s.scanne) Vert else Doux)
         if (a != null) {

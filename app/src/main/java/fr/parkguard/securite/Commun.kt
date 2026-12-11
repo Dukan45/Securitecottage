@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Snackbar
@@ -131,4 +134,27 @@ fun dateFr(d: String?, heure: Boolean = false): String {
 fun Carte(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
     Column(modifier.fillMaxWidth().padding(vertical = 5.dp).background(Color.White, RoundedCornerShape(10.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) { contenu() }
+}
+
+/** Types d'extincteur (agent) et leurs contenances, donnés par le serveur : (clé, libellé, contenances). */
+fun typesExt(): List<Triple<String, String, List<String>>> = App.reglages?.optJSONArray("agents")?.let { a ->
+    (0 until a.length()).map { a.getJSONObject(it) }.map { t -> Triple(t.optString("cle"), t.optString("libelle"), t.optJSONArray("contenances")?.let { c -> (0 until c.length()).map { i -> c.getString(i) } } ?: emptyList()) }
+} ?: emptyList()
+/** « CO2 · 5kg » (ou la contenance seule si le type n'est pas précisé) */
+fun genreExt(a: org.json.JSONObject?): String = a?.optString("genre").orEmpty().ifEmpty { a?.optString("modele").orEmpty() }
+
+/** Choix du type d'extincteur puis de sa contenance (selon le type). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChoixType(agent: String, modele: String, change: (String, String) -> Unit) {
+    val types = typesExt()
+    Text("Type d'extincteur", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        types.forEach { (k, l, cs) -> FilterChip(selected = agent == k, onClick = { change(k, if (modele in cs) modele else cs.firstOrNull() ?: modele) }, label = { Text(l) }) }
+    }
+    val cs = types.firstOrNull { it.first == agent }?.third ?: emptyList()
+    if (cs.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        cs.forEach { c -> FilterChip(selected = modele == c, onClick = { change(agent, c) }, label = { Text(c) }) }
+    }
+    OutlinedTextField(modele, { change(agent, it.take(20)) }, label = { Text("Contenance (6L, 2kg…)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 }
