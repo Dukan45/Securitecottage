@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.drawText
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -143,6 +144,38 @@ fun typesExt(): List<Triple<String, String, List<String>>> = App.reglages?.optJS
 /** « CO2 · 5kg » (ou la contenance seule si le type n'est pas précisé) */
 fun genreExt(a: org.json.JSONObject?): String = a?.optString("genre").orEmpty().ifEmpty { a?.optString("modele").orEmpty() }
 
+/** Petit logo du type d'extincteur : un extincteur aux couleurs de la légende du fichier (bleu eau, jaune poudre, gris CO2, vert lithium) avec un sigle. Même dessin que sur le site. */
+private val LOGOS_EXT = mapOf("eau" to Triple(0xFF00A6E6, "EAU", 0xFFFFFFFF), "eau_sf" to Triple(0xFF8ED8F8, "SF", 0xFF0B3A52), "co2" to Triple(0xFF4B5563, "CO2", 0xFFFFFFFF),
+    "poudre" to Triple(0xFFF5C400, "P", 0xFF3D3000), "lithium" to Triple(0xFF3FA34D, "Li", 0xFFFFFFFF))
+@Composable
+fun LogoExt(agent: String, haut: androidx.compose.ui.unit.Dp = 26.dp) {
+    val t = LOGOS_EXT[agent] ?: return
+    val mesure = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.Canvas(Modifier.size(haut * 0.8f, haut)) {
+        val k = size.height / 25f
+        fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * k, y * k)
+        fun t2(w: Float, h: Float) = androidx.compose.ui.geometry.Size(w * k, h * k)
+        val gris = Color(0xFF374151)
+        drawRect(gris, o(7f, 1.5f), t2(5f, 4f))
+        drawLine(gris, o(7.5f, 2.5f), o(3f, 2.5f), strokeWidth = 1.8f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        val tuyau = androidx.compose.ui.graphics.Path().apply { moveTo(12f * k, 3.5f * k); cubicTo(16.5f * k, 3.5f * k, 18.5f * k, 6f * k, 18.5f * k, 11.5f * k) }
+        drawPath(tuyau, Color(0xFF1F2937), style = androidx.compose.ui.graphics.drawscope.Stroke(1.7f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        val coin = androidx.compose.ui.geometry.CornerRadius(4.5f * k)
+        drawRoundRect(Color(t.first), o(2.5f, 5.5f), t2(14f, 19f), coin)
+        drawRoundRect(Color(0x59000000), o(2.5f, 5.5f), t2(14f, 19f), coin, style = androidx.compose.ui.graphics.drawscope.Stroke(1f * k))
+        val txt = mesure.measure(t.second, androidx.compose.ui.text.TextStyle(color = Color(t.third), fontWeight = FontWeight.Bold, fontSize = ((if (t.second.length > 2) 5.6f else 7.5f) * k).toSp()))
+        drawText(txt, topLeft = androidx.compose.ui.geometry.Offset(9.5f * k - txt.size.width / 2f, 15.2f * k - txt.size.height / 2f))
+    }
+}
+/** Logo + « CO2 · 5kg » */
+@Composable
+fun GenreAvecLogo(a: org.json.JSONObject?, taille: androidx.compose.ui.unit.TextUnit = 14.sp, gras: Boolean = false) {
+    val g = genreExt(a); if (g.isEmpty()) return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LogoExt(a?.optString("agent").orEmpty(), 24.dp); Text(g, fontSize = taille, fontWeight = if (gras) FontWeight.Bold else FontWeight.Normal)
+    }
+}
+
 /** Choix du type d'extincteur puis de sa contenance (selon le type). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -150,7 +183,7 @@ fun ChoixType(agent: String, modele: String, change: (String, String) -> Unit) {
     val types = typesExt()
     Text("Type d'extincteur", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        types.forEach { (k, l, cs) -> FilterChip(selected = agent == k, onClick = { change(k, if (modele in cs) modele else cs.firstOrNull() ?: modele) }, label = { Text(l) }) }
+        types.forEach { (k, l, cs) -> FilterChip(selected = agent == k, onClick = { change(k, if (modele in cs) modele else cs.firstOrNull() ?: modele) }, label = { Text(l) }, leadingIcon = { LogoExt(k, 22.dp) }) }
     }
     val cs = types.firstOrNull { it.first == agent }?.third ?: emptyList()
     if (cs.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

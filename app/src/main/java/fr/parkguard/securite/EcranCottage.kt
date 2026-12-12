@@ -282,7 +282,8 @@ fun EcranCottage(id: Int) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(a.texte("nom"), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Pastille(a.texte("etat"))
                     }
-                    Discret(if (a.texte("type") == "daaf") a.texte("modele") else listOf(genreExt(a), if (a.texte("code").isEmpty()) "sans code-barres" else "code " + a.texte("code")).filter { it.isNotEmpty() }.joinToString(" · "))
+                    if (a.texte("type") == "daaf") Discret(a.texte("modele")) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LogoExt(a.texte("agent"), 24.dp); Discret(listOf(genreExt(a), if (a.texte("code").isEmpty()) "sans code-barres" else "code " + a.texte("code")).filter { it.isNotEmpty() }.joinToString(" · ")) }
                     if (!App.lecture) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { dialogue = "remplacement" to a }) { Text(if (a.texte("type") == "daaf") "DAAF changé" else "Extincteur changé") }
                         if (a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "revision" to a }) { Text("📅 Type et dates") }
@@ -367,7 +368,7 @@ internal fun CarteAppareil(a: JSONObject?, contenu: @Composable () -> Unit) {
 @Composable
 internal fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode: Boolean, bat: Boolean, change: (Saisie) -> Unit) {
     CarteAppareil(a) {
-        if (a != null && genreExt(a).isNotEmpty()) Discret(genreExt(a))
+        if (a != null && genreExt(a).isNotEmpty()) GenreAvecLogo(a, 13.sp)
         Text(if (s.scanne) s.info else if (a != null && a.texte("code").isNotEmpty()) "Code ${a.texte("code")} — pas encore scanné" else "Pas encore de code-barres : le premier code scanné sera associé à cet extincteur",
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (s.scanne) Vert else Doux)
         if (a != null) {

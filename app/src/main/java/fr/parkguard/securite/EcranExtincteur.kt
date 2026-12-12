@@ -92,7 +92,8 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
             // ------------------------------------------------ informations
             Carte {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LogoExt(a.texte("agent"), 40.dp)
                     Text(a.texte("emplacement").ifEmpty { "Extincteur" }, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
                     Pastille(a.texte("etat"))
                 }

@@ -331,15 +331,16 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
                 Text("Appuie sur la gâchette face au nouvel extincteur.", fontSize = 12.sp, color = Doux)
                 Text("Nouvel extincteur", fontWeight = FontWeight.SemiBold)
                 val r = reserve
-                @Composable fun option(id: Int, titre: String, sous: String) = Row(Modifier.fillMaxWidth().clickable { depuis = id; r?.firstOrNull { it.getInt("id") == id }?.texte("code")?.takeIf { it.isNotEmpty() }?.let { code = it } },
+                @Composable fun option(id: Int, titre: String, sous: String, agent: String = "") = Row(Modifier.fillMaxWidth().clickable { depuis = id; r?.firstOrNull { it.getInt("id") == id }?.texte("code")?.takeIf { it.isNotEmpty() }?.let { code = it } },
                     verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = depuis == id, onClick = { depuis = id; r?.firstOrNull { it.getInt("id") == id }?.texte("code")?.takeIf { it.isNotEmpty() }?.let { code = it } })
+                    if (agent.isNotEmpty()) { LogoExt(agent, 26.dp); androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp)) }
                     Column { Text(titre, fontSize = 14.sp, fontWeight = FontWeight.SemiBold); if (sous.isNotEmpty()) Text(sous, fontSize = 12.sp, color = Doux) }
                 }
                 if (r == null) Text("Chargement de la réserve…", fontSize = 12.sp, color = Doux)
                 else {
                     r.filter { it.texte("code").isEmpty() }.groupBy { genreExt(it) }.toList().sortedBy { it.first != genreExt(a) }.forEach { (g, l) ->
-                        option(l.first().getInt("id"), "📦 Stock : " + g.ifEmpty { "type à préciser" }, "${l.size} en réserve, sans code : il prendra le code scanné") }
+                        option(l.first().getInt("id"), "📦 Stock : " + g.ifEmpty { "type à préciser" }, "${l.size} en réserve, sans code : il prendra le code scanné", l.first().texte("agent")) }
                     r.filter { it.texte("code").isNotEmpty() }.forEach { x -> option(x.getInt("id"), "📦 " + x.texte("code") + (genreExt(x).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                     listOfNotNull(x.texte("date_pose").takeIf { it.isNotEmpty() }?.let { "mis en service " + dateFr(it) },
                         x.optJSONArray("raisons")?.optJSONObject(0)?.texte("texte")).joinToString(" · ")) }

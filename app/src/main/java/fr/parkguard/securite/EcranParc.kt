@@ -104,7 +104,7 @@ fun EcranParc() {
                 FilterChip(selected = vue == "", onClick = { vue = "" }, label = { Text("Tous  ${tous.size}") })
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                typesExt().forEach { (k, l, _) -> FilterChip(selected = agentF == k, onClick = { agentF = if (agentF == k) "" else k }, label = { Text("$l  " + tous.count { it.texte("agent") == k }) }) }
+                typesExt().forEach { (k, l, _) -> FilterChip(selected = agentF == k, onClick = { agentF = if (agentF == k) "" else k }, label = { Text("$l  " + tous.count { it.texte("agent") == k }) }, leadingIcon = { LogoExt(k, 22.dp) }) }
             }
             if (App.admin && vue == "rebut" && nJet > 0) OutlinedButton(onClick = { evacTout = true }, modifier = Modifier.fillMaxWidth()) { Text("✔ Tout est parti à la poubelle ($nJet)") }
             else if (App.admin) OutlinedButton(onClick = { ajout = "" }, modifier = Modifier.fillMaxWidth()) { Text("+ Ajouter à la réserve") }
@@ -132,7 +132,8 @@ private fun LigneParc(x: JSONObject) {
     Column(Modifier.padding(vertical = 3.dp).fillMaxWidth().background(Color.White, RoundedCornerShape(8.dp)).border(1.dp, Color(0xFFE2E5EA), RoundedCornerShape(8.dp))
         .clickable { App.aller(Ecran.Extincteur(x.getInt("cottage_id"), x.getInt("id"))) }.padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(x.texte("code").ifEmpty { "sans code" } + (genreExt(x).takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: ""), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            LogoExt(x.texte("agent"), 30.dp)
+            Text((if (x.texte("agent").isNotEmpty()) "  " else "") + x.texte("code").ifEmpty { "sans code" } + (genreExt(x).takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: ""), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (jet) Discret("à évacuer") else if (x.optBoolean("hs")) Pastille("retard", "HS") else Pastille(x.texte("etat"))
         }
         Text(if (jet) "🗑 À jeter" else if (res) "📦 En stock" else x.texte("lieu") + (x.texte("repere").takeIf { it.isNotEmpty() }?.let { " · n°$it" } ?: "") + (x.texte("emplacement").takeIf { it.isNotEmpty() }?.let { " — $it" } ?: ""), fontSize = 14.sp)
