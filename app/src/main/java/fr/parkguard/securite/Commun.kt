@@ -144,9 +144,9 @@ fun typesExt(): List<Triple<String, String, List<String>>> = App.reglages?.optJS
 /** « CO2 · 5kg » (ou la contenance seule si le type n'est pas précisé) */
 fun genreExt(a: org.json.JSONObject?): String = a?.optString("genre").orEmpty().ifEmpty { a?.optString("modele").orEmpty() }
 
-/** Petit logo du type d'extincteur : un extincteur aux couleurs de la légende du fichier (bleu eau, jaune poudre, gris CO2, vert lithium) avec un sigle. Même dessin que sur le site. */
-private val LOGOS_EXT = mapOf("eau" to Triple(0xFF00A6E6, "EAU", 0xFFFFFFFF), "eau_sf" to Triple(0xFF8ED8F8, "SF", 0xFF0B3A52), "co2" to Triple(0xFF4B5563, "CO2", 0xFFFFFFFF),
-    "poudre" to Triple(0xFFF5C400, "P", 0xFF3D3000), "lithium" to Triple(0xFF3FA34D, "Li", 0xFFFFFFFF))
+/** Petit logo du type d'extincteur : un extincteur aux couleurs de la légende du fichier (bleu eau, vert clair sans fluor, jaune poudre, gris CO2, vert foncé lithium) avec un sigle. Même dessin que sur le site. */
+private val LOGOS_EXT = mapOf("eau" to Triple(0xFF00A6E6, "EAU", 0xFFFFFFFF), "eau_sf" to Triple(0xFF9BE07A, "SF", 0xFF1F3A0B), "co2" to Triple(0xFF4B5563, "CO2", 0xFFFFFFFF),
+    "poudre" to Triple(0xFFF5C400, "P", 0xFF3D3000), "lithium" to Triple(0xFF1B6B30, "Li", 0xFFFFFFFF))
 @Composable
 fun LogoExt(agent: String, haut: androidx.compose.ui.unit.Dp = 26.dp) {
     val t = LOGOS_EXT[agent] ?: return
