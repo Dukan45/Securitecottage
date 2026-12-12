@@ -233,8 +233,8 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
         }
     }
     val titres = mapOf("remplacement" to (if (estDaaf) "DAAF changé" else "Extincteur changé"), "revision" to "Type et dates", "modif" to "Corriger les informations",
-        "retrait" to "Retirer cet appareil ?", "vers_reserve" to "Remettre en réserve ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?", "retirer_cottage" to "Retirer ce cottage ?")
-    val action = mapOf("remplacement" to "remplacement", "revision" to "revision", "modif" to "appareil_modif", "retrait" to "appareil_retrait", "vers_reserve" to "vers_reserve",
+        "retrait" to "Retirer cet appareil ?", "vers_reserve" to "Remettre dans le stock ?", "jeter" to "Mettre à jeter ?", "evacue" to "Parti à la poubelle ?", "ajout" to "Ajouter un appareil", "cottage" to "Cottage", "retirer_tag" to "Retirer le tag NFC ?", "retirer_cottage" to "Retirer ce cottage ?")
+    val action = mapOf("remplacement" to "remplacement", "revision" to "revision", "modif" to "appareil_modif", "retrait" to "appareil_retrait", "vers_reserve" to "vers_reserve", "jeter" to "jeter", "evacue" to "evacues",
         "ajout" to "appareil_ajout", "cottage" to "cottage_modif", "retirer_tag" to "retirer_tag", "retirer_cottage" to "cottage_retrait")[type]!!
     @Composable fun texte(cle: String, lib: String) = OutlinedTextField(champs[cle] ?: "", { champs[cle] = it.take(60) }, label = { Text(lib) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     @Composable fun date(cle: String, lib: String) = ChampDate(lib, champs[cle] ?: "", Modifier.fillMaxWidth()) { champs[cle] = it }
@@ -258,7 +258,9 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
                         texte("emplacement", if (estBat) "Localisation" else "Emplacement"); if (estDaaf) modele(); texte("code", "Code-barres"); date("date_pose", if (estDaaf) "Posé le" else "Mise en service"); if (estDaaf) date("date_fin", "Péremption")
                         if (!estDaaf) date("date_revision", "Dernier contrôle annuel") }
                     "retrait" -> { Text("L'historique est conservé."); texte("commentaire", "Raison") }
-                    "vers_reserve" -> { Text("Il quitte cet emplacement et retourne en réserve, avec son code, ses dates et son historique."); texte("commentaire", "Raison") }
+                    "vers_reserve" -> { Text("Encore bon : il retourne dans le stock (réserve), avec son code, ses dates et son historique."); texte("commentaire", "Raison") }
+                    "jeter" -> { Text("HS, périmé ou en fin de vie : il va dans « À jeter », sans remplaçant. Il sortira de la liste quand il sera parti à la poubelle."); texte("commentaire", "Raison") }
+                    "evacue" -> { Text("Il sort de la liste. Son historique est gardé."); texte("commentaire", "Commentaire") }
                     "ajout" -> if (estBat) { texte("repere", "N° sur la fiche"); texte("emplacement", "Localisation"); ChoixType(champs["agent"] ?: "", champs["modele"] ?: "") { ag, m -> champs["agent"] = ag; champs["modele"] = m }; texte("code", "Code-barres"); Text("Un code de la réserve : l'extincteur de la réserve est placé ici (il garde ses dates).", fontSize = 12.sp)
                         date("date_pose", "Mise en service"); date("date_revision", "Dernier contrôle annuel") } else { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(selected = champs["type"] == "daaf", onClick = { champs["type"] = "daaf" }, label = { Text("DAAF") })
@@ -278,6 +280,7 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
             Button(onClick = {
                 val o = JSONObject().put("id", cottage)
                 a?.let { o.put("appareil", it.getInt("id")) }
+                if (type == "evacue") a?.let { o.put("appareils", org.json.JSONArray().put(it.getInt("id"))) }
                 champs.forEach { (k, x) -> o.put(k, x) }
                 if (type == "revision") {   // n'envoyer que les dates changées
                     if (champs["date"] == a?.texte("date_revision")) o.remove("date")
@@ -291,7 +294,7 @@ fun DialogueGestion(type: String, a: JSONObject?, cottage: Int, fiche: JSONObjec
         dismissButton = { TextButton(onClick = { fini(null) }) { Text("Annuler") } })
 }
 
-/** Extincteur changé : le nouveau vient de la réserve (scanné ou choisi) ou il est neuf ; l'ancien retourne en réserve ou sort de la liste. */
+/** Extincteur changé : le nouveau vient de la réserve (scanné ou choisi) ou il est neuf ; l'ancien retourne dans le stock ou va dans « À jeter » (choix obligatoire). */
 @Composable
 fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
     val act = LocalContext.current as MainActivity
@@ -304,7 +307,7 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
     var agent by remember { mutableStateOf(a.texte("agent")) }
     var mes by remember { mutableStateOf(aujourdhui()) }
     var rev by remember { mutableStateOf(aujourdhui()) }
-    var ancien by remember { mutableStateOf("reserve") }
+    var ancien by remember { mutableStateOf("") }   // reserve (stock) ou rebut (à jeter) : l'agent doit choisir
     var commentaire by remember { mutableStateOf("") }
     var envoi by remember { mutableStateOf(false) }
     fun prendCode(c: String) {
@@ -348,15 +351,14 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
                     ChampDate("Dernier contrôle annuel", rev, Modifier.fillMaxWidth()) { rev = it }
                 }
                 Text("L'ancien extincteur" + (a.texte("code").takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""), fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = ancien == "reserve", onClick = { ancien = "reserve" }, label = { Text("Retourne en réserve") })
-                    FilterChip(selected = ancien == "sortie", onClick = { ancien = "sortie" }, label = { Text("Sort (maintenance, rebut)") })
-                }
+                FilterChip(selected = ancien == "reserve", onClick = { ancien = "reserve" }, label = { Text("📦 Retourne dans le stock (encore bon)") }, modifier = Modifier.fillMaxWidth())
+                FilterChip(selected = ancien == "rebut", onClick = { ancien = "rebut" }, label = { Text("🗑 À jeter (HS, périmé, fin de vie)") }, modifier = Modifier.fillMaxWidth())
+                if (ancien.isEmpty()) Text("Choisis où va l'ancien extincteur.", fontSize = 12.sp, color = Rouge)
                 OutlinedTextField(commentaire, { commentaire = it.take(500) }, label = { Text("Commentaire") }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
-            Button(enabled = !envoi, onClick = {
+            Button(enabled = !envoi && ancien.isNotEmpty(), onClick = {
                 val o = JSONObject().put("id", cottage).put("appareil", a.getInt("id")).put("date", date).put("ancien", ancien).put("commentaire", commentaire)
                 if (depuis != 0) o.put("depuis", depuis).put("code", code) else o.put("code", code).put("agent", agent).put("modele", modele).put("date_pose", mes).put("date_revision", rev)
                 envoi = true

@@ -43,7 +43,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** Tous les extincteurs avec leur code : la réserve (prêts à remplacer) et ceux en place dans les cottages et les locaux. */
+/** Tous les extincteurs avec leur code : le stock (réserve, prêts à remplacer), ceux à jeter, et ceux en place dans les cottages et les locaux. */
 @Composable
 fun EcranParc() {
     val act = LocalContext.current as MainActivity
@@ -53,6 +53,8 @@ fun EcranParc() {
     var texte by rememberSaveable { mutableStateOf("") }
     var agentF by rememberSaveable { mutableStateOf("") }
     var ajout by remember { mutableStateOf<String?>(null) }   // code à ajouter à la réserve
+    var evacTout by remember { mutableStateOf(false) }
+    val portee = rememberCoroutineScope()
     val garde = remember { mutableStateMapOf<String, String>() }   // type et dates gardés d'un ajout au suivant
 
     LaunchedEffect(recharge) { App.essayer { Api.appel("parc") }?.let { donnees = it } }
@@ -74,9 +76,11 @@ fun EcranParc() {
         if (d == null) { Chargement(); return@Column }
         val tous = d.getJSONArray("extincteurs").objets()
         val nRes = tous.count { it.texte("famille") == "reserve" }
+        val nJet = tous.count { it.texte("famille") == "rebut" }
+        val special = { x: JSONObject -> x.texte("famille") == "reserve" || x.texte("famille") == "rebut" }
         val t = texte.trim()
         val liste = tous.filter { x ->
-            (vue == "" || (vue == "reserve") == (x.texte("famille") == "reserve")) && (agentF.isEmpty() || x.texte("agent") == agentF) &&
+            (vue == "" || (if (vue == "place") !special(x) else x.texte("famille") == vue)) && (agentF.isEmpty() || x.texte("agent") == agentF) &&
             (t.isEmpty() || listOf("code", "genre", "lieu", "nom").any { x.texte(it).contains(t, ignoreCase = true) })
         }
         Column(Modifier.padding(horizontal = 10.dp)) {
@@ -94,33 +98,44 @@ fun EcranParc() {
             OutlinedTextField(texte, { texte = it }, label = { Text("Code, type, cottage ou local") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 trailingIcon = { if (texte.isNotEmpty()) TextButton(onClick = { texte = "" }) { Text("✕") } })
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = vue == "reserve", onClick = { vue = "reserve" }, label = { Text("📦 En réserve  $nRes") })
-                FilterChip(selected = vue == "place", onClick = { vue = "place" }, label = { Text("En place  ${tous.size - nRes}") })
+                FilterChip(selected = vue == "reserve", onClick = { vue = "reserve" }, label = { Text("📦 Stock  $nRes") })
+                FilterChip(selected = vue == "rebut", onClick = { vue = "rebut" }, label = { Text("🗑 À jeter  $nJet") })
+                FilterChip(selected = vue == "place", onClick = { vue = "place" }, label = { Text("En place  ${tous.size - nRes - nJet}") })
                 FilterChip(selected = vue == "", onClick = { vue = "" }, label = { Text("Tous  ${tous.size}") })
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 typesExt().forEach { (k, l, _) -> FilterChip(selected = agentF == k, onClick = { agentF = if (agentF == k) "" else k }, label = { Text("$l  " + tous.count { it.texte("agent") == k }) }) }
             }
-            if (App.admin) OutlinedButton(onClick = { ajout = "" }, modifier = Modifier.fillMaxWidth()) { Text("+ Ajouter à la réserve") }
-            if (liste.isEmpty()) Discret(if (vue == "reserve" && nRes == 0) "La réserve est vide." + (if (App.admin) " Scanne un extincteur pour l'ajouter." else "") else "Aucun extincteur.")
+            if (App.admin && vue == "rebut" && nJet > 0) OutlinedButton(onClick = { evacTout = true }, modifier = Modifier.fillMaxWidth()) { Text("✔ Tout est parti à la poubelle ($nJet)") }
+            else if (App.admin) OutlinedButton(onClick = { ajout = "" }, modifier = Modifier.fillMaxWidth()) { Text("+ Ajouter à la réserve") }
+            if (liste.isEmpty()) Discret(if (vue == "rebut") "Rien à jeter." else if (vue == "reserve" && nRes == 0) "Le stock est vide." + (if (App.admin) " Scanne un extincteur pour l'ajouter." else "") else "Aucun extincteur.")
         }
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
             items(liste, key = { it.getInt("id") }) { x -> LigneParc(x) }
         }
     }
+    if (evacTout) AlertDialog(onDismissRequest = { evacTout = false }, title = { Text("Tout est parti à la poubelle ?") },
+        text = { Text("Les extincteurs à jeter sortent de la liste. Leur historique est gardé.") },
+        confirmButton = { Button(onClick = {
+            val ids = org.json.JSONArray(); donnees?.getJSONArray("extincteurs")?.objets()?.filter { it.texte("famille") == "rebut" }?.forEach { ids.put(it.getInt("id")) }
+            evacTout = false
+            portee.launch { App.essayer { Api.appel("evacues", JSONObject().put("appareils", ids)) }?.let { App.message = it.texte("message"); recharge++ } }
+        }) { Text("Oui, évacués") } },
+        dismissButton = { TextButton(onClick = { evacTout = false }) { Text("Annuler") } })
     ajout?.let { c -> DialogueAjoutReserve(c, donnees?.optInt("reserve") ?: 0, garde) { msg -> ajout = null; if (msg != null) { App.message = msg; recharge++ } } }
 }
 
 @Composable
 private fun LigneParc(x: JSONObject) {
     val res = x.texte("famille") == "reserve"
+    val jet = x.texte("famille") == "rebut"
     Column(Modifier.padding(vertical = 3.dp).fillMaxWidth().background(Color.White, RoundedCornerShape(8.dp)).border(1.dp, Color(0xFFE2E5EA), RoundedCornerShape(8.dp))
         .clickable { App.aller(Ecran.Extincteur(x.getInt("cottage_id"), x.getInt("id"))) }.padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(x.texte("code").ifEmpty { "sans code" } + (genreExt(x).takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: ""), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (x.optBoolean("hs")) Pastille("retard", "HS") else Pastille(x.texte("etat"))
+            if (jet) Discret("à évacuer") else if (x.optBoolean("hs")) Pastille("retard", "HS") else Pastille(x.texte("etat"))
         }
-        Text(if (res) "📦 En réserve" else x.texte("lieu") + (x.texte("repere").takeIf { it.isNotEmpty() }?.let { " · n°$it" } ?: "") + (x.texte("emplacement").takeIf { it.isNotEmpty() }?.let { " — $it" } ?: ""), fontSize = 14.sp)
+        Text(if (jet) "🗑 À jeter" else if (res) "📦 En stock" else x.texte("lieu") + (x.texte("repere").takeIf { it.isNotEmpty() }?.let { " · n°$it" } ?: "") + (x.texte("emplacement").takeIf { it.isNotEmpty() }?.let { " — $it" } ?: ""), fontSize = 14.sp)
         Discret(listOfNotNull(x.texte("date_pose").takeIf { it.isNotEmpty() }?.let { "mis en service " + dateFr(it) },
             x.texte("date_revision").takeIf { it.isNotEmpty() }?.let { "contrôle annuel " + dateFr(it) },
             x.optJSONArray("raisons")?.optJSONObject(0)?.texte("texte")).joinToString(" · "))

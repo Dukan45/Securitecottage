@@ -130,6 +130,7 @@ fun EcranCottage(id: Int) {
         }
         portee.launch {
             val r = App.essayer { Api.appel("code", params = mapOf("code" to c)) }
+            if (r != null && r.optBoolean("ok") && r.texte("famille") == "rebut") { act.bip(false); App.message = "Le code $c est celui d'un extincteur mis à jeter. S'il est encore bon, un responsable peut le remettre dans le stock (🧯 Extincteurs)."; return@launch }
             if (r != null && r.optBoolean("ok") && r.texte("famille") == "reserve") {
                 if (!bat) { act.bip(true); proposeExt = c; return@launch }   // extincteur de la réserve trouvé dans ce cottage : il y sera placé
                 act.bip(false); App.message = "Le code $c est celui d'un extincteur de la réserve. Pour le mettre à la place d'un extincteur : ouvre celui-ci, « Extincteur changé », puis scanne ce code."; return@launch
@@ -288,6 +289,7 @@ fun EcranCottage(id: Int) {
                         if (bat) OutlinedButton(onClick = { App.aller(Ecran.Extincteur(id, a.getInt("id"))) }) { Text("Fiche") }
                         if (App.admin) OutlinedButton(onClick = { dialogue = "modif" to a }) { Text("Corriger") }
                         if (App.admin && a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "vers_reserve" to a }) { Text("↩ Réserve") }
+                        if (App.admin && a.texte("type") == "extincteur") OutlinedButton(onClick = { dialogue = "jeter" to a }) { Text("🗑 À jeter") }
                         if (App.admin) TextButton(onClick = { dialogue = "retrait" to a }) { Text("Retirer", color = Rouge) }
                     }
                 }

@@ -86,7 +86,8 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
         if (f == null) { Chargement(); return@Column }
         if (a == null) { Discret("   Cet extincteur n'existe plus (retiré)."); return@Column }
         val bat = f.texte("famille") == "batiment"
-        val res = f.texte("famille") == "reserve"
+        val jet = f.texte("famille") == "rebut"
+        val res = f.texte("famille") == "reserve" || jet   // hors place : ni contrôle ni changement
         val actif = f.optBoolean("present") && !App.lecture
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
             // ------------------------------------------------ informations
@@ -96,7 +97,7 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
                     Pastille(a.texte("etat"))
                 }
                 val lignes = listOf(
-                    (if (res) "Où" else if (bat) "Local" else "Cottage") to if (res) "📦 En réserve" else (f.texte("numero") + (f.texte("zone").takeIf { it.isNotEmpty() }?.let { if (bat) " · $it" else " · zone $it" } ?: "")),
+                    (if (res) "Où" else if (bat) "Local" else "Cottage") to if (jet) "🗑 À jeter" else if (res) "📦 En stock (réserve)" else (f.texte("numero") + (f.texte("zone").takeIf { it.isNotEmpty() }?.let { if (bat) " · $it" else " · zone $it" } ?: "")),
                     "N° sur la fiche" to a.texte("repere"),
                     "Type" to genreExt(a).ifEmpty { "à préciser (📅 Type et dates)" },
                     "Code-barres" to a.texte("code").ifEmpty { "pas encore associé" },
@@ -115,12 +116,18 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
                 }
             }
 
-            if (res) {
+            if (jet) {
+                Discret("Retiré : il attend la poubelle. S'il est encore bon, remets-le dans le stock.")
+                if (App.admin) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedButton(onClick = { dialogue = "vers_reserve" }) { Text("↩ Stock") }
+                    OutlinedButton(onClick = { dialogue = "evacue" }) { Text("✔ Parti à la poubelle") }
+                }
+            } else if (res) {
                 Discret("Pour le mettre en place : ouvre l'extincteur qu'il remplace, « Extincteur changé », puis scanne ce code. Pour un nouvel emplacement : « Ajouter » dans le local (responsable) avec ce code.")
                 if (!App.lecture) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                     OutlinedButton(onClick = { dialogue = "revision" }) { Text("📅 Type et dates") }
                     if (App.admin) OutlinedButton(onClick = { dialogue = "modif" }) { Text("Corriger") }
-                    if (App.admin) TextButton(onClick = { dialogue = "retrait" }) { Text("Sortir (rebut)", color = Rouge) }
+                    if (App.admin) OutlinedButton(onClick = { dialogue = "jeter" }) { Text("🗑 À jeter") }
                 }
             }
             // ------------------------------------------------ contrôle
@@ -146,6 +153,7 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
                     OutlinedButton(onClick = { dialogue = "revision" }) { Text("📅 Type et dates") }
                     if (App.admin) OutlinedButton(onClick = { dialogue = "modif" }) { Text("Corriger") }
                     if (App.admin) OutlinedButton(onClick = { dialogue = "vers_reserve" }) { Text("↩ Réserve") }
+                    if (App.admin) OutlinedButton(onClick = { dialogue = "jeter" }) { Text("🗑 À jeter") }
                     if (App.admin) TextButton(onClick = { dialogue = "retrait" }) { Text("Retirer", color = Rouge) }
                 }
             }
@@ -159,6 +167,6 @@ fun EcranExtincteur(cid: Int, aid: Int, codeScanne: String) {
         }
     }
     dialogue?.let { type ->
-        DialogueGestion(type, a, cid, f) { msg -> dialogue = null; if (msg != null) { App.message = msg; if (type == "retrait" || type == "vers_reserve" || type == "remplacement") App.retour() else recharge++ } }
+        DialogueGestion(type, a, cid, f) { msg -> dialogue = null; if (msg != null) { App.message = msg; if (type in listOf("retrait", "vers_reserve", "remplacement", "jeter", "evacue")) App.retour() else recharge++ } }
     }
 }
