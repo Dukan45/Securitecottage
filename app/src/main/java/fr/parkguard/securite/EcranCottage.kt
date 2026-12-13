@@ -204,11 +204,8 @@ fun EcranCottage(id: Int) {
             Titre(if (exts.size > 1) "Extincteurs" else "Extincteur")
             when (fiche.texte("extincteur")) { "non" -> if (exts.isEmpty()) Discret("Pas d'extincteur dans ce cottage. S'il y en a un, scanne son code-barres pour l'ajouter."); "na" -> if (exts.isEmpty()) Discret("Extincteur : non applicable.") }
             if (actif) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Appuie sur la gâchette face au code-barres", fontWeight = FontWeight.SemiBold, fontSize = 14.sp); Discret("L'extincteur scanné s'ouvre pour le contrôle.") }
-                OutlinedButton(onClick = {
-                    GmsBarcodeScanning.getClient(act).startScan().addOnSuccessListener { b -> b.rawValue?.let { codeLu(it) } }
-                        .addOnFailureListener { App.message = "Appareil photo indisponible pour lire le code." }
-                }) { Text("📷 Photo") }
+                Column(Modifier.weight(1f)) { Text(consigneScan(), fontWeight = FontWeight.SemiBold, fontSize = 14.sp); Discret("L'extincteur scanné s'ouvre pour le contrôle.") }
+                BoutonScan { codeLu(it) }
             }
             val filtre = filtreExt.trim()
             if (bat) {
@@ -371,6 +368,7 @@ internal fun BlocExtincteur(a: JSONObject?, s: Saisie, actif: Boolean, exigeCode
         if (a != null && genreExt(a).isNotEmpty()) GenreAvecLogo(a, 13.sp)
         Text(if (s.scanne) s.info else if (a != null && a.texte("code").isNotEmpty()) "Code ${a.texte("code")} — pas encore scanné" else "Pas encore de code-barres : le premier code scanné sera associé à cet extincteur",
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (s.scanne) Vert else Doux)
+        if (App.photo && actif && !s.scanne && !App.lecture) BoutonScan(Modifier.fillMaxWidth())
         if (a != null) {
             Discret("Mise en service : " + (if (a.texte("date_pose").isEmpty()) "à renseigner" else dateFr(a.texte("date_pose")) +
                 (a.texte("remplacer_le").takeIf { it.isNotEmpty() }?.let { " · à remplacer avant le " + dateFr(it) } ?: "")))

@@ -328,7 +328,8 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
                     trailingIcon = { TextButton(onClick = {
                         com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(act).startScan().addOnSuccessListener { b -> b.rawValue?.let { prendCode(it) } }
                     }) { Text("📷") } })
-                Text("Appuie sur la gâchette face au nouvel extincteur.", fontSize = 12.sp, color = Doux)
+                if (App.photo) BoutonScan(Modifier.fillMaxWidth()) { prendCode(it) }
+                else Text("Appuie sur la gâchette face au nouvel extincteur.", fontSize = 12.sp, color = Doux)
                 Text("Nouvel extincteur", fontWeight = FontWeight.SemiBold)
                 val r = reserve
                 @Composable fun option(id: Int, titre: String, sous: String, agent: String = "") = Row(Modifier.fillMaxWidth().clickable { depuis = id; r?.firstOrNull { it.getInt("id") == id }?.texte("code")?.takeIf { it.isNotEmpty() }?.let { code = it } },

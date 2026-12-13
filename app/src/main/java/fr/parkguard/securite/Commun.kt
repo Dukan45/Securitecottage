@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -173,6 +176,41 @@ fun GenreAvecLogo(a: org.json.JSONObject?, taille: androidx.compose.ui.unit.Text
     val g = genreExt(a); if (g.isEmpty()) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         LogoExt(a?.optString("agent").orEmpty(), 24.dp); Text(g, fontSize = taille, fontWeight = if (gras) FontWeight.Bold else FontWeight.Normal)
+    }
+}
+
+/** Change le mode de lecture des codes-barres (gardé sur l'appareil). */
+fun choisirModeScan(photo: Boolean) { App.photo = photo; Api.modeScan = if (photo) "photo" else "pda" }
+
+/** Consigne de scan selon le mode de l'appareil. */
+fun consigneScan(): String = if (App.photo) "Touche « 📷 Scanner » et vise le code-barres" else "Appuie sur la gâchette face au code-barres"
+
+/** Lit un code-barres avec l'appareil photo. Sans `code`, le résultat suit le même chemin qu'un scan de la gâchette. */
+fun scannerPhoto(ctx: android.content.Context, code: ((String) -> Unit)? = null) {
+    com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan()
+        .addOnSuccessListener { b ->
+            val c = b.rawValue?.trim() ?: ""
+            if (c.isNotEmpty()) { val cc = code ?: App.captureCode; if (cc != null) cc(c) else Lecteurs.codes.tryEmit(c) }
+        }
+        .addOnFailureListener { App.message = "Appareil photo indisponible pour lire le code." }
+}
+
+/** Bouton de scan par l'appareil photo : mis en avant en mode téléphone, simple secours en mode PDA. */
+@Composable
+fun BoutonScan(modifier: Modifier = Modifier, code: ((String) -> Unit)? = null) {
+    val ctx = LocalContext.current
+    if (App.photo) Button(onClick = { scannerPhoto(ctx, code) }, modifier = modifier, colors = ButtonDefaults.buttonColors(containerColor = Orange)) { Text("📷 Scanner", fontWeight = FontWeight.Bold) }
+    else OutlinedButton(onClick = { scannerPhoto(ctx, code) }, modifier = modifier) { Text("📷 Photo") }
+}
+
+/** Choix du mode de lecture des codes-barres : PDA (gâchette) ou téléphone (appareil photo). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChoixModeScan() {
+    Text("Codes-barres sur cet appareil", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = !App.photo, onClick = { choisirModeScan(false) }, label = { Text("📟 PDA (gâchette)") })
+        FilterChip(selected = App.photo, onClick = { choisirModeScan(true) }, label = { Text("📱 Téléphone (appareil photo)") })
     }
 }
 

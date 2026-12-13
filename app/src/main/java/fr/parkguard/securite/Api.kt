@@ -39,6 +39,10 @@ object Api {
     var role: String
         get() = prefs.getString("role", "") ?: ""
         set(v) = prefs.edit().putString("role", v).apply()
+    /** Lecture des codes-barres sur cet appareil : « pda » (gâchette) ou « photo » (téléphone : appareil photo). */
+    var modeScan: String
+        get() = prefs.getString("mode_scan", "pda") ?: "pda"
+        set(v) = prefs.edit().putString("mode_scan", v).apply()
 
     /** Appel de l'API : GET si corps == null, sinon POST JSON. Lève ErreurApi si le serveur refuse. */
     suspend fun appel(action: String, corps: JSONObject? = null, params: Map<String, String> = emptyMap()): JSONObject =

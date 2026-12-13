@@ -90,10 +90,7 @@ fun EcranParc() {
                     Text("Scanne le code-barres d'un extincteur", fontWeight = FontWeight.Bold)
                     Discret(if (App.admin) "Il s'ouvre. S'il est inconnu, tu peux l'ajouter à la réserve." else "Sa fiche s'ouvre.")
                 }
-                OutlinedButton(onClick = {
-                    GmsBarcodeScanning.getClient(act).startScan().addOnSuccessListener { b -> b.rawValue?.let { codeLu(it) } }
-                        .addOnFailureListener { App.message = "Appareil photo indisponible pour lire le code." }
-                }) { Text("📷 Photo") }
+                BoutonScan { codeLu(it) }
             }
             OutlinedTextField(texte, { texte = it }, label = { Text("Code, type, cottage ou local") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 trailingIcon = { if (texte.isNotEmpty()) TextButton(onClick = { texte = "" }) { Text("✕") } })

@@ -69,6 +69,8 @@ fun EcranChoix() {
                     }
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            ChoixModeScan()
         }
     }
 }
@@ -116,6 +118,10 @@ fun EcranTableau(nfcDispo: Boolean) {
                     DropdownMenuItem(text = { Text(if (bat) "⇄ Passer aux cottages" else "⇄ Passer aux bâtiments") }, onClick = { menu = false; App.famille = if (bat) "cottage" else "batiment"; App.remplacer(Ecran.Tableau) })
                     DropdownMenuItem(text = { Text("🧯 Extincteurs et réserve") }, onClick = { menu = false; App.aller(Ecran.Parc) })
                     DropdownMenuItem(text = { Text("Historique") }, onClick = { menu = false; App.aller(Ecran.Historique()) })
+                    DropdownMenuItem(text = { Text(if (App.photo) "📟 Passer en mode PDA (gâchette)" else "📱 Passer en mode téléphone (appareil photo)") }, onClick = {
+                        menu = false; choisirModeScan(!App.photo)
+                        App.message = if (App.photo) "Mode téléphone : les codes-barres se lisent avec le bouton « 📷 Scanner »." else "Mode PDA : les codes-barres se lisent avec la gâchette."
+                    })
                     if (App.admin) DropdownMenuItem(text = { Text("Encoder les pointeaux") }, onClick = { menu = false; App.aller(Ecran.Pointeaux) })
                     if (App.admin) DropdownMenuItem(text = { Text("Gestion (responsable)") }, onClick = { menu = false; App.aller(Ecran.Gestion) })
                     DropdownMenuItem(text = { Text("Se déconnecter (" + Api.nom + ")") }, onClick = {
@@ -140,10 +146,11 @@ fun EcranTableau(nfcDispo: Boolean) {
             if (!App.lecture && bat) Row(Modifier.fillMaxWidth().padding(top = 10.dp).border(2.dp, Orange, RoundedCornerShape(10.dp)).background(Color(0xFFFFF6F0), RoundedCornerShape(10.dp)).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("🧯", fontSize = 26.sp)
-                Column(Modifier.padding(start = 10.dp)) {
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("Scanne le code-barres d'un extincteur", fontWeight = FontWeight.Bold)
                     Discret("Son local s'ouvre directement. Sinon, choisis le local dans la liste.")
                 }
+                BoutonScan()
             }
             if (!App.lecture && !bat) Row(Modifier.fillMaxWidth().padding(top = 10.dp).border(2.dp, Orange, RoundedCornerShape(10.dp)).background(Color(0xFFFFF6F0), RoundedCornerShape(10.dp)).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically) {

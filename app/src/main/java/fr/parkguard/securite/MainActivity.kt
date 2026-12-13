@@ -50,6 +50,8 @@ object App {
     val ecran: Ecran get() = pile.lastOrNull() ?: Ecran.Connexion
     /** Fenêtre ouverte qui veut le prochain code-barres (ex. « Extincteur changé ») : l'écran derrière ne le reçoit pas. */
     var captureCode: ((String) -> Unit)? = null
+    /** Mode téléphone : les codes-barres se lisent avec l'appareil photo (bouton « 📷 Scanner » mis en avant). Sinon, mode PDA (gâchette). */
+    var photo by mutableStateOf(false)
     fun aller(e: Ecran) { pile.add(e) }
     fun remplacer(e: Ecran) { pile.clear(); pile.add(e) }
     fun retour(): Boolean { if (pile.size <= 1) return false; pile.removeAt(pile.size - 1); return true }
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Api.init(this)
+        App.photo = Api.modeScan == "photo"
         nfc = NfcAdapter.getDefaultAdapter(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         pleinEcran()
