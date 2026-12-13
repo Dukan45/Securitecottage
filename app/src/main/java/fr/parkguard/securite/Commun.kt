@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
+import com.google.mlkit.vision.barcode.common.Barcode
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
@@ -185,9 +186,18 @@ fun choisirModeScan(photo: Boolean) { App.photo = photo; Api.modeScan = if (phot
 /** Consigne de scan selon le mode de l'appareil. */
 fun consigneScan(): String = if (App.photo) "Touche « 📷 Scanner » et vise le code-barres" else "Appuie sur la gâchette face au code-barres"
 
+/** Codes-barres classiques (à barres) seulement : les QR codes et autres codes 2D sont ignorés. Zoom auto pour les codes lus de loin. */
+private val optionsScan by lazy {
+    com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+        .setBarcodeFormats(Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_CODE_93, Barcode.FORMAT_CODABAR,
+            Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_ITF, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+        .enableAutoZoom()
+        .build()
+}
+
 /** Lit un code-barres avec l'appareil photo. Sans `code`, le résultat suit le même chemin qu'un scan de la gâchette. */
 fun scannerPhoto(ctx: android.content.Context, code: ((String) -> Unit)? = null) {
-    com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx).startScan()
+    com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(ctx, optionsScan).startScan()
         .addOnSuccessListener { b ->
             val c = b.rawValue?.trim() ?: ""
             if (c.isNotEmpty()) { val cc = code ?: App.captureCode; if (cc != null) cc(c) else Lecteurs.codes.tryEmit(c) }

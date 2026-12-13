@@ -326,7 +326,7 @@ fun DialogueEchange(a: JSONObject, cottage: Int, fini: (String?) -> Unit) {
                 ChampDate("Changé le", date, Modifier.fillMaxWidth()) { date = it }
                 OutlinedTextField(code, { prendCode(it.take(60)) }, label = { Text("Code-barres du nouvel extincteur") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     trailingIcon = { TextButton(onClick = {
-                        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(act).startScan().addOnSuccessListener { b -> b.rawValue?.let { prendCode(it) } }
+                        scannerPhoto(act) { prendCode(it) }
                     }) { Text("📷") } })
                 if (App.photo) BoutonScan(Modifier.fillMaxWidth()) { prendCode(it) }
                 else Text("Appuie sur la gâchette face au nouvel extincteur.", fontSize = 12.sp, color = Doux)
